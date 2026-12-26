@@ -13,7 +13,7 @@ idempotent and safe to re-run. None of them alters or drops an existing table.
 | 4 | ERP: 12 `inv_*` / `pur_*` tables | `sql/2026_12_01_erp_inventory_purchasing.sql` | job: `flask --app run.py erp-init` (also adds a MAIN warehouse) | ✅ applied 2026-12-26 |
 | 5 | Website content change log: `cms_change_log` | `sql/2026_12_02_cms_change_log.sql` | job: `flask --app run.py cms-init` | ✅ applied 2026-12-26 |
 | 6 | 27 new `page_sections` rows (page headers, FAQ headings, a few in-page headings), so the CRM can edit them | `boss_brand_apis/boss_brand_api/scripts/sql/2026_12_cms_page_sections.sql` | job, SQL piped in | ✅ applied 2026-12-26 |
-| 7 | Clear the seeded "SAMPLE REEL" placeholder thumbnail from banner films that are no longer the sample film | `sql/2026_12_03_clear_sample_thumbnail.sql` | job, SQL piped in | ⏳ applied locally 2026-12-26, prod pending |
+| 7 | Clear the seeded "SAMPLE REEL" placeholder thumbnail from banner films that are no longer the sample film | `sql/2026_12_03_clear_sample_thumbnail.sql` | job, SQL piped in | ✅ applied 2026-12-26 |
 
 Notes
 - Steps 4–5: the `.sql` files are the exact DDL the init commands create, kept
