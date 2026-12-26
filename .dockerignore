@@ -1,0 +1,33 @@
+# virtualenvs and caches
+vrmenv/
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# secrets — never bake these into a layer
+.env
+.env.*
+!.env.example
+*.json
+!package.json
+
+# local-only data; production reads from the GCS bucket
+uploads/
+media/
+
+# vcs / editors / docs
+.git/
+.gitignore
+.DS_Store
+.idea/
+.vscode/
+*.md
+
+# local data dumps and scratch files — a DB dump must never ship in an image
+*.sql
+*.sql.gz
+cj4.txt
+git config*
+docs/

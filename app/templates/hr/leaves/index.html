@@ -1,0 +1,69 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/pagination.html" import render as render_pagination %}
+{% from "hr/_macros.html" import status_badge, person, empty_state, post_button %}
+
+{% block title %}Leave requests{% endblock %}
+{% block page_title %}Leave requests{% endblock %}
+{% block page_subtitle %}Apply, approve and track time off{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_leaves.balances') }}">{{ icon('chart') }} Balances</a>
+  <a class="btn btn--primary btn--sm" href="{{ url_for('hr_leaves.create') }}">{{ icon('plus') }} New request</a>
+{% endblock %}
+
+{% block content %}
+{% set filtered = q or status or type_id or month %}
+<div class="hr-tabs">
+  <a class="{{ 'is-active' if not status }}" href="{{ url_for('hr_leaves.index', q=q or None, type=type_id or None, month=month or None) }}">All <span>{{ counts.values() | sum }}</span></a>
+  {% for s in statuses %}
+  <a class="{{ 'is-active' if status == s }}" href="{{ url_for('hr_leaves.index', status=s, q=q or None, type=type_id or None, month=month or None) }}">{{ s | title }} <span>{{ counts.get(s, 0) }}</span></a>
+  {% endfor %}
+</div>
+
+<section class="card">
+  <form class="toolbar" method="get">
+    {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+    <div class="search">{{ icon('search') }}<input type="text" name="q" value="{{ q }}" placeholder="Search employee name or code…" class="input"></div>
+    <select name="type" class="select" data-autosubmit style="width: auto; min-width: 150px;">
+      <option value="">All leave types</option>
+      {% for t in types %}<option value="{{ t.id }}" {{ 'selected' if type_id == t.id }}>{{ t.name }}</option>{% endfor %}
+    </select>
+    <input type="month" name="month" value="{{ month }}" class="input" data-autosubmit style="width: auto;">
+    <button class="btn btn--ghost" type="submit">{{ icon('search') }} Search</button>
+    {% if filtered %}<a class="btn btn--ghost" href="{{ url_for('hr_leaves.index') }}">{{ icon('x') }} Clear</a>{% endif %}
+  </form>
+
+  {% if leaves %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th>Employee</th><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th style="text-align: right;">Actions</th></tr></thead>
+      <tbody>
+      {% for l in leaves %}
+        <tr>
+          <td>{{ person(l.employee) }}</td>
+          <td>{{ l.leave_type.name }}{% if not l.leave_type.is_paid %} <span class="badge badge--warning">Unpaid</span>{% endif %}</td>
+          <td class="text-mono">{{ l.range_label }}
+            {% if l.reason %}<div class="text-muted" style="font-size: 12px; max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ l.reason }}</div>{% endif %}</td>
+          <td class="text-mono">{{ l.days | days }}</td>
+          <td>{{ status_badge(l.status) }}</td>
+          <td class="cell-actions">
+            {% if l.status == 'pending' %}
+              {{ post_button(url_for('hr_leaves.approve', leave_id=l.id), 'Approve', 'check', 'btn--primary', next=request.full_path) }}
+              {{ post_button(url_for('hr_leaves.reject', leave_id=l.id), 'Reject', 'x', 'btn--ghost', 'Reject this leave request?', next=request.full_path) }}
+            {% endif %}
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_leaves.view', leave_id=l.id) }}">{{ icon('eye') }}</a>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ render_pagination(pagination, 'hr_leaves.index', noun='request', q=q or None, status=status or None, type=type_id or None, month=month or None) }}
+  {% elif filtered %}
+    {{ empty_state('search', 'No leave requests match', 'Try a different filter.') }}
+  {% else %}
+    {{ empty_state('umbrella', 'No leave requests yet', 'Record leave for an employee — it can be approved straight away or go through review.', url_for('hr_leaves.create'), 'New request') }}
+  {% endif %}
+</section>
+{% endblock %}

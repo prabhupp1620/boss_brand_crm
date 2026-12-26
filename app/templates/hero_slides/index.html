@@ -1,0 +1,87 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/pagination.html" import render as render_pagination %}
+
+{% block title %}Banner slides{% endblock %}
+{% block page_title %}Banner slides{% endblock %}
+{% block page_subtitle %}The film that leads the home page carousel{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--primary btn--sm" href="{{ url_for('hero_slides.create') }}">{{ icon('plus') }} New slide</a>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  {% if slides %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Poster</th>
+          <th>Headline</th>
+          <th>Video</th>
+          <th>Links to</th>
+          <th>Sort order</th>
+          <th>Status</th>
+          <th style="text-align: right;">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in slides %}
+        <tr>
+          <td>
+            {% if s.poster_url %}
+              <img src="{{ s.poster_url }}" alt="" style="width: 72px; height: 44px; object-fit: cover; border-radius: 6px; display: block;">
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td>
+            <strong>{{ s.title }}</strong>
+            {% if s.label %}<div class="text-muted" style="font-size: 12px;">{{ s.label }}</div>{% endif %}
+          </td>
+          <td class="text-muted text-mono" style="max-width: 240px; overflow-wrap: anywhere;">{{ s.video_url }}</td>
+          <td class="text-muted text-mono">{{ s.href or '—' }}</td>
+          <td class="text-muted text-mono">{{ s.sort_order }}</td>
+          <td>
+            {% if s.is_active %}
+              <span class="badge badge--success">Active</span>
+            {% else %}
+              <span class="badge badge--danger">Inactive</span>
+            {% endif %}
+          </td>
+          <td class="cell-actions">
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('hero_slides.edit', slide_id=s.id) }}">{{ icon('edit') }} Edit</a>
+            <form method="post" action="{{ url_for('hero_slides.toggle', slide_id=s.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn--ghost btn--sm" type="submit" title="{{ 'Deactivate' if s.is_active else 'Activate' }}">
+                {{ icon('power') }} {{ 'Disable' if s.is_active else 'Enable' }}
+              </button>
+            </form>
+            <form method="post" action="{{ url_for('hero_slides.delete', slide_id=s.id) }}"
+                  data-confirm="Delete “{{ s.title }}”? The uploaded video and poster are deleted too. This cannot be undone.">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn--danger btn--sm" type="submit">{{ icon('trash') }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {{ render_pagination(pagination, 'hero_slides.index', noun='slide') }}
+
+  {% else %}
+  <div class="empty">
+    <div class="empty__icon">{{ icon('image') }}</div>
+    <h3>No banner slides yet</h3>
+    <p>
+      Until a slide is added here the banner uses the film configured in site
+      settings, and shows only the collection slides if there is none.
+    </p>
+    <a class="btn btn--primary" href="{{ url_for('hero_slides.create') }}">{{ icon('plus') }} Add slide</a>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

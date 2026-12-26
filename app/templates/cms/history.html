@@ -1,0 +1,49 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/pagination.html" import render as render_pagination %}
+{% from "cms/_macros.html" import action_badge %}
+
+{% block title %}Change history · Website content{% endblock %}
+{% block page_title %}Change history{% endblock %}
+{% block page_subtitle %}Every edit made to website content from the CRM{% endblock %}
+
+{% block content %}
+<div class="crumbs">
+  <a href="{{ url_for('cms.index') }}">Website content</a>{{ icon('chevron-right') }}<span>Change history</span>
+</div>
+
+<section class="card">
+  <form class="toolbar" method="get">
+    <select name="res" class="select" data-autosubmit style="width: auto; min-width: 180px;">
+      <option value="">Everything</option>
+      {% for key, spec in resources.items() %}<option value="{{ key }}" {{ 'selected' if res == key }}>{{ spec.plural }}</option>{% endfor %}
+    </select>
+    {% if key %}<input type="hidden" name="key" value="{{ key }}"><span class="badge badge--info">One entry: {{ key }}</span>{% endif %}
+    {% if res or key %}<a class="btn btn--ghost" href="{{ url_for('cms.history') }}">{{ icon('x') }} Clear</a>{% endif %}
+  </form>
+  {% if entries %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th>When</th><th>Who</th><th>What</th><th>Entry</th><th>Fields</th></tr></thead>
+      <tbody>
+        {% for e in entries %}
+        <tr>
+          <td class="text-mono text-muted" style="white-space: nowrap;">{{ e.at.strftime('%d %b %Y, %H:%M') }}</td>
+          <td>{{ e.user_name or '—' }}</td>
+          <td>{{ action_badge(e.action) }}</td>
+          <td><a href="{{ url_for('cms.history_entry', hid=e.id) }}"><strong>{{ e.label | truncate(70) }}</strong></a>
+            <div class="text-muted" style="font-size: 12px;">{{ resources[e.resource].label if e.resource in resources else e.resource }}</div></td>
+          <td class="text-muted" style="font-size: 12.5px;">
+            {% if e.action == 'update' and e.changes %}{{ e.changes.keys() | list | join(', ') | replace('_', ' ') }}{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ render_pagination(pagination, 'cms.history', noun='change', res=res or None, key=key or None) }}
+  {% else %}
+  <div class="empty"><div class="empty__icon">{{ icon('history') }}</div><h3>No changes yet</h3><p>Edits made under Website content show up here.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

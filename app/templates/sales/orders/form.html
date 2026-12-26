@@ -1,0 +1,153 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import field %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block page_subtitle %}{{ 'Lines, prices and GST — totals update as you type' }}{% endblock %}
+
+{% macro line_row(l=None) -%}
+  <tr class="so-line">
+    <td>
+      <select name="line_product" class="select so-product" aria-label="Product">
+        <option value="">— custom item —</option>
+        {% for p in products %}<option value="{{ p.id }}" {{ 'selected' if l and l.product_id == p.id }}>{{ p.name }}</option>{% endfor %}
+      </select>
+      <input name="line_desc" class="input so-desc" placeholder="Description" value="{{ l.description if l else '' }}" aria-label="Description">
+    </td>
+    <td>
+      <input name="line_colour" class="input" placeholder="Colour" value="{{ (l.colour or '') if l else '' }}" aria-label="Colour">
+      <input name="line_sizes" class="input" placeholder="Sizes, e.g. S×20, M×40" value="{{ (l.sizes or '') if l else '' }}" aria-label="Sizes">
+      <input name="line_branding" class="input" placeholder="Branding, e.g. chest print" value="{{ (l.branding or '') if l else '' }}" aria-label="Branding">
+    </td>
+    <td><input name="line_qty" class="input so-qty text-mono" inputmode="numeric" value="{{ l.quantity if l else '' }}" aria-label="Quantity"></td>
+    <td><input name="line_price" class="input so-price text-mono" inputmode="decimal" value="{{ l.unit_price if l else '' }}" aria-label="Unit price"></td>
+    <td><input name="line_gst" class="input so-gst text-mono" inputmode="decimal" value="{{ l.gst_rate if l else default_gst }}" aria-label="GST %"></td>
+    <td class="text-mono so-amount" style="text-align: right; white-space: nowrap;">—</td>
+    <td><button type="button" class="btn btn--ghost btn--sm so-remove" title="Remove line" aria-label="Remove line">{{ icon('x') }}</button></td>
+  </tr>
+{%- endmacro %}
+
+{% block content %}
+<div class="crumbs">
+  <a href="{{ url_for('orders.index') }}">Orders</a>{{ icon('chevron-right') }}
+  {% if order %}<a href="{{ url_for('orders.view', oid=order.id) }}">{{ order.number }}</a>{{ icon('chevron-right') }}{% endif %}
+  <span>{{ 'Edit' if order else 'New order' }}</span>
+</div>
+
+<form method="post" novalidate id="orderForm">
+  {{ form.hidden_tag() }}
+  <section class="card">
+    <div class="card__head"><div><h2>Customer</h2><p>Pick the company and contact — empty ship-to fields are filled from them</p></div></div>
+    <div class="card__body"><div class="form-grid">
+      {{ field(form.company_id) }}{{ field(form.customer_id) }}
+      {{ field(form.owner_id) }}{{ field(form.customer_po) }}
+      {{ field(form.order_date) }}{{ field(form.due_date) }}
+    </div></div>
+  </section>
+
+  <section class="card" style="margin-top: 18px;">
+    <div class="card__head"><div><h2>Lines</h2><p>Picking a catalogue product fills the description and its quantity-tier price</p></div></div>
+    <div class="card__body card__body--flush table-wrap">
+      <table class="table so-lines">
+        <thead><tr><th style="min-width: 220px;">Item</th><th style="min-width: 200px;">Details</th><th style="width: 90px;">Qty</th><th style="width: 110px;">Unit ₹</th><th style="width: 80px;">GST %</th><th style="text-align: right; width: 120px;">Amount</th><th style="width: 44px;"></th></tr></thead>
+        <tbody id="soLines">
+          {% for l in lines %}{{ line_row(l) }}{% else %}{{ line_row() }}{% endfor %}
+        </tbody>
+      </table>
+      <template id="soLineTpl">{{ line_row() }}</template>
+    </div>
+    <div class="card__foot">
+      <button type="button" class="btn btn--ghost btn--sm" id="soAdd">{{ icon('plus') }} Add line</button>
+      <div class="so-totals">
+        <div><span>Subtotal</span><strong id="soSub">—</strong></div>
+        <div><span>{{ form.discount.label.text }}</span>{{ form.discount(class="input so-mini text-mono", id="soDisc") }}</div>
+        <div><span>GST</span><strong id="soTax">—</strong></div>
+        <div><span>{{ form.shipping_charge.label.text }}</span>{{ form.shipping_charge(class="input so-mini text-mono", id="soShip") }}</div>
+        <div class="so-totals__grand"><span>Total</span><strong id="soTotal">—</strong></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" style="margin-top: 18px;">
+    <div class="card__head"><div><h2>Shipping</h2><p>Leave blank to use the company's billing address</p></div></div>
+    <div class="card__body"><div class="form-grid">
+      {{ field(form.ship_name) }}{{ field(form.ship_phone) }}
+      {{ field(form.ship_address, full=True) }}
+      {{ field(form.ship_city) }}{{ field(form.ship_state) }}{{ field(form.ship_pincode) }}
+    </div></div>
+  </section>
+
+  <section class="card" style="margin-top: 18px;">
+    <div class="card__head"><div><h2>Notes</h2></div></div>
+    <div class="card__body"><div class="form-grid">{{ field(form.notes) }}{{ field(form.internal_notes) }}</div></div>
+    <div class="card__foot">
+      <a class="btn btn--ghost" href="{{ url_for('orders.view', oid=order.id) if order else url_for('orders.index') }}">Cancel</a>
+      <div style="margin-left: auto;">{{ form.submit(class="btn btn--primary") }}</div>
+    </div>
+  </section>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var catalogue = {{ catalogue | tojson }};
+  var body = document.getElementById("soLines"), tpl = document.getElementById("soLineTpl");
+  var inr = function (n) { return "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var num = function (el) { var v = parseFloat((el && el.value || "").replace(/,/g, "")); return isNaN(v) ? 0 : v; };
+  var r2 = function (n) { return Math.round(n * 100) / 100; };
+
+  function tierPrice(pid, qty) {
+    var p = catalogue[pid]; if (!p || !p.tiers.length) return null;
+    var price = p.tiers[0][1];
+    p.tiers.forEach(function (t) { if (qty >= t[0]) price = t[1]; });
+    return price;
+  }
+
+  function recalc() {
+    var rows = body.querySelectorAll(".so-line"), sub = 0, lines = [];
+    rows.forEach(function (row) {
+      var amt = r2(num(row.querySelector(".so-qty")) * num(row.querySelector(".so-price")));
+      row.querySelector(".so-amount").textContent = amt ? inr(amt) : "—";
+      sub += amt; lines.push([amt, num(row.querySelector(".so-gst"))]);
+    });
+    var disc = Math.min(num(document.getElementById("soDisc")), sub), factor = sub ? (sub - disc) / sub : 0, tax = 0;
+    lines.forEach(function (l) { tax += r2(l[0] * factor * l[1] / 100); });
+    var total = sub - disc + tax + num(document.getElementById("soShip"));
+    document.getElementById("soSub").textContent = inr(sub);
+    document.getElementById("soTax").textContent = inr(tax);
+    document.getElementById("soTotal").textContent = inr(total);
+  }
+
+  function wire(row) {
+    var product = row.querySelector(".so-product"), desc = row.querySelector(".so-desc");
+    var qty = row.querySelector(".so-qty"), price = row.querySelector(".so-price");
+    var autoPrice = !price.value;
+    price.addEventListener("input", function () { autoPrice = false; });
+    product.addEventListener("change", function () {
+      var p = catalogue[product.value];
+      if (p) { desc.value = p.name; if (!qty.value) qty.value = p.moq || ""; autoPrice = true; }
+      fill();
+    });
+    qty.addEventListener("input", fill);
+    function fill() {
+      if (autoPrice && product.value) { var tp = tierPrice(product.value, num(qty)); if (tp !== null) price.value = tp.toFixed(2); }
+      recalc();
+    }
+    row.querySelector(".so-remove").addEventListener("click", function () {
+      if (body.querySelectorAll(".so-line").length > 1) row.remove(); else row.querySelectorAll("input").forEach(function (i) { if (!i.classList.contains("so-gst")) i.value = ""; });
+      recalc();
+    });
+  }
+
+  body.querySelectorAll(".so-line").forEach(wire);
+  document.getElementById("soAdd").addEventListener("click", function () {
+    body.appendChild(tpl.content.cloneNode(true));
+    var row = body.lastElementChild; wire(row); row.querySelector(".so-product").focus(); recalc();
+  });
+  document.getElementById("orderForm").addEventListener("input", recalc);
+  recalc();
+})();
+</script>
+{% endblock %}

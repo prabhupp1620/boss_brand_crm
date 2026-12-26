@@ -31,7 +31,7 @@ from .models import (
     QUOTE_STATUS_CHOICES,
     STATUS_CHOICES,
 )
-from .uploads import ALLOWED_IMAGE_EXTENSIONS
+from .uploads import ALLOWED_IMAGE_EXTENSIONS, ALLOWED_VIDEO_EXTENSIONS
 
 GARMENT_SELECT_CHOICES = [(g, g.replace("-", " ").title()) for g in GARMENT_CHOICES]
 STATUS_SELECT_CHOICES = [(s, s.replace("-", " ").title()) for s in STATUS_CHOICES]
@@ -315,7 +315,21 @@ class QuoteRequestForm(FlaskForm):
     phone = StringField("Phone", validators=[DataRequired(), Length(max=40)])
     destination = StringField("Delivery destination", validators=[DataRequired(), Length(max=200)])
     deadline = DateField("Needed by", validators=[Optional()])
-    notes = TextAreaField("Notes", validators=[Optional()])
+    notes = TextAreaField("Additional details", validators=[Optional()])
+
+    # Qualifiers from the public quote form (client feedback item 14).
+    # Free text rather than SelectFields deliberately: the site's option
+    # lists will change, and a Select would refuse to re-save a lead whose
+    # stored value had since been dropped from the list. Staff also need to
+    # be able to correct a value to whatever the buyer actually said.
+    # Lengths match the columns so the form rejects overlong input here
+    # rather than at the database.
+    product_category = StringField("Product category", validators=[Optional(), Length(max=120)])
+    quantity = IntegerField("Quantity", validators=[Optional(), NumberRange(min=1, max=1000000)])
+    purpose = StringField("Purpose", validators=[Optional(), Length(max=80)])
+    state = StringField("State", validators=[Optional(), Length(max=80)])
+    city = StringField("City", validators=[Optional(), Length(max=120)])
+    language = StringField("Preferred language", validators=[Optional(), Length(max=40)])
 
     status = SelectField("Status", choices=QUOTE_STATUS_SELECT_CHOICES, validators=[DataRequired()])
     status_note = StringField("Status note", validators=[Optional(), Length(max=255)])
@@ -427,3 +441,49 @@ class ClientForm(FlaskForm):
     sort_order = IntegerField("Sort order", validators=[Optional(), NumberRange(min=0, max=65535)], default=0)
     is_active = BooleanField("Active", default=True)
     submit = SubmitField("Save client")
+
+
+class HeroVideoSlideForm(FlaskForm):
+    """A film slide in the website's banner carousel."""
+
+    title = StringField(
+        "Headline", validators=[DataRequired(), Length(max=160)],
+        render_kw={"placeholder": "Watch a run come together."},
+    )
+    blurb = TextAreaField(
+        "Supporting line", validators=[Optional(), Length(max=400)],
+        render_kw={"placeholder": "Fabric to finished carton, on one floor.", "rows": 2},
+    )
+    label = StringField(
+        "Corner chip", validators=[Optional(), Length(max=80)],
+        render_kw={"placeholder": "Showreel"},
+    )
+
+    # Upload or paste a path - same pattern as the collection image fields.
+    # Validation that one of them ends up filled lives in the blueprint,
+    # because "already has a video from last time" is not something the form
+    # can see on its own.
+    video_file = FileField(
+        "Upload video", validators=[Optional(), FileAllowed(ALLOWED_VIDEO_EXTENSIONS, "MP4 or WebM only.")]
+    )
+    video_url = StringField(
+        "Or video URL / path", validators=[Optional(), Length(max=512)],
+        render_kw={"placeholder": "/media/showreel.mp4"},
+    )
+
+    poster_file = FileField(
+        "Upload thumbnail image", validators=[Optional(), FileAllowed(ALLOWED_IMAGE_EXTENSIONS, "Images only.")]
+    )
+    poster_url = StringField(
+        "Or thumbnail URL / path", validators=[Optional(), Length(max=512)],
+        render_kw={"placeholder": "/media/showreel.jpg"},
+    )
+    remove_poster = BooleanField("Remove current thumbnail")
+
+    href = StringField(
+        "Links to", validators=[Optional(), Length(max=255)],
+        render_kw={"placeholder": "/our-work"},
+    )
+    sort_order = IntegerField("Sort order", validators=[Optional(), NumberRange(min=0, max=32000)], default=0)
+    is_active = BooleanField("Active", default=True)
+    submit = SubmitField("Save slide")

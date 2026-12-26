@@ -1,0 +1,106 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import row, post_button %}
+{% from "erp/_macros.html" import po_badge, bill_badge, item_cell, stock_cell %}
+
+{% block title %}{{ supplier.name }}{% endblock %}
+{% block page_title %}{{ supplier.name }}{% endblock %}
+{% block page_subtitle %}{{ supplier.category | title }}{% if supplier.location %} · {{ supplier.location }}{% endif %}{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('erp_pos.create', supplier=supplier.id) }}">{{ icon('cart') }} New PO</a>
+  {% if items | selectattr('is_low') | list %}<a class="btn btn--ghost btn--sm" href="{{ url_for('erp_pos.create', supplier=supplier.id, low=1) }}">{{ icon('alert') }} Reorder low stock</a>{% endif %}
+  <a class="btn btn--primary btn--sm" href="{{ url_for('erp_suppliers.edit', sid=supplier.id) }}">{{ icon('edit') }} Edit</a>
+{% endblock %}
+
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('erp_suppliers.index') }}">Suppliers</a>{{ icon('chevron-right') }}<span>{{ supplier.name }}</span></div>
+{% if not supplier.is_active %}<div class="cc-alert">{{ icon('alert') }} This supplier is inactive.</div>{% endif %}
+
+<div class="stat-grid">
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Payable</div><div class="stat__value text-mono {{ 'text-danger' if overdue > 0 }}" style="font-size: 22px;">{{ balance | inr }}</div>
+    <div class="stat__delta">{% if overdue > 0 %}<span class="text-danger">{{ overdue | inr }} overdue</span>{% else %}nothing overdue{% endif %}</div></div>
+    <div class="stat__icon stat__icon--rose">{{ icon('wallet') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Purchased</div><div class="stat__value text-mono" style="font-size: 22px;">{{ spend | inr }}</div>
+    <div class="stat__delta">sent POs, incl. GST</div></div>
+    <div class="stat__icon stat__icon--indigo">{{ icon('cart') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Items supplied</div><div class="stat__value text-mono">{{ items | length }}</div>
+    <div class="stat__delta">{{ items | selectattr('is_low') | list | length }} low on stock</div></div>
+    <div class="stat__icon stat__icon--amber">{{ icon('package') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Payment terms</div><div class="stat__value text-mono">{{ supplier.payment_terms_days }}<small class="text-muted" style="font-size: 14px;"> days</small></div>
+    <div class="stat__delta">from the bill date</div></div>
+    <div class="stat__icon stat__icon--emerald">{{ icon('calendar') }}</div></div></div>
+</div>
+
+<div class="grid-2" style="margin-top: 18px;">
+  <div>
+    <section class="card">
+      <div class="card__head"><div><h2>Purchase orders</h2></div><a class="btn btn--ghost btn--sm" href="{{ url_for('erp_pos.index', supplier=supplier.id) }}">All</a></div>
+      {% if pos %}
+      <div class="card__body card__body--flush table-wrap"><table class="table">
+        <thead><tr><th>PO</th><th>Date</th><th>Status</th><th style="text-align: right;">Total</th></tr></thead>
+        <tbody>{% for p in pos %}<tr>
+          <td><a href="{{ url_for('erp_pos.view', po_id=p.id) }}"><strong class="text-mono">{{ p.number }}</strong></a></td>
+          <td>{{ p.order_date.strftime('%d %b %Y') }}</td>
+          <td>{{ po_badge(p) }}</td>
+          <td class="text-mono" style="text-align: right;">{{ p.total | inr }}</td>
+        </tr>{% endfor %}</tbody>
+      </table></div>
+      {% else %}<div class="card__body"><p class="text-muted">No purchase orders yet.</p></div>{% endif %}
+    </section>
+
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Bills</h2></div>
+        {% if erp_access.manage %}<a class="btn btn--ghost btn--sm" href="{{ url_for('erp_bills.create', supplier=supplier.id) }}">{{ icon('plus') }} Bill</a>{% endif %}</div>
+      {% if bills %}
+      <div class="card__body card__body--flush table-wrap"><table class="table">
+        <thead><tr><th>Bill</th><th>Date</th><th>Due</th><th style="text-align: right;">Total</th><th style="text-align: right;">Balance</th></tr></thead>
+        <tbody>{% for b in bills %}<tr>
+          <td><a href="{{ url_for('erp_bills.view', bid=b.id) }}" class="text-mono">{{ b.bill_no }}</a></td>
+          <td>{{ b.bill_date.strftime('%d %b %Y') }}</td>
+          <td style="white-space: nowrap;">{{ b.due_date.strftime('%d %b') if b.due_date else '—' }} {{ bill_badge(b) }}</td>
+          <td class="text-mono" style="text-align: right;">{{ b.total | inr }}</td>
+          <td class="text-mono" style="text-align: right;">{{ b.balance | inr if b.balance > 0 else '—' }}</td>
+        </tr>{% endfor %}</tbody>
+      </table></div>
+      {% else %}<div class="card__body"><p class="text-muted">No bills recorded.</p></div>{% endif %}
+    </section>
+  </div>
+  <div>
+    <section class="card">
+      <div class="card__head"><div><h2>Details</h2></div></div>
+      <div class="card__body">
+        {{ row('Contact', supplier.contact_person) }}
+        {{ row('Phone', supplier.phone | phone if supplier.phone else none) }}
+        {{ row('Email', supplier.email) }}
+        {{ row('GSTIN', supplier.gstin, mono=True) }}{{ row('PAN', supplier.pan, mono=True) }}
+        {{ row('Address', ([supplier.address, supplier.location ~ (' ' ~ supplier.pincode if supplier.pincode else '')] | select | join('\n')) or none) }}
+        {{ row('Bank', ([supplier.bank_name, supplier.bank_account, supplier.bank_ifsc] | select | join(' · ')) or none) }}
+        {{ row('Notes', supplier.notes) }}
+      </div>
+      {% if erp_access.manage and not pos and not bills %}
+      <div class="card__foot"><div style="margin-left: auto;">{{ post_button(url_for('erp_suppliers.delete', sid=supplier.id), 'Delete supplier', 'trash', cls='btn--danger', confirm='Delete ' ~ supplier.name ~ '?') }}</div></div>
+      {% endif %}
+    </section>
+
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Items from this supplier</h2></div>
+        <a class="btn btn--ghost btn--sm" href="{{ url_for('erp_items.create', supplier=supplier.id) }}">{{ icon('plus') }} Item</a></div>
+      {% if items %}
+      <div class="card__body card__body--flush table-wrap"><table class="table">
+        <thead><tr><th>Item</th><th style="text-align: right;">Free</th><th style="text-align: right;">Last price</th></tr></thead>
+        <tbody>{% for i in items %}<tr>
+          <td>{{ item_cell(i) }}</td>
+          <td style="text-align: right;">{{ stock_cell(i) }}</td>
+          <td class="text-mono" style="text-align: right;">{{ (i.last_cost or i.avg_cost) | inr }}</td>
+        </tr>{% endfor %}</tbody>
+      </table></div>
+      {% else %}<div class="card__body"><p class="text-muted">No items list this supplier as their usual source.</p></div>{% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

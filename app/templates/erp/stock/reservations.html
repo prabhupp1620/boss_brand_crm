@@ -1,0 +1,40 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import empty_state, post_button %}
+{% from "erp/_macros.html" import item_cell %}
+{% from "sales/_macros.html" import order_badge %}
+
+{% block title %}Reservations{% endblock %}
+{% block page_title %}Reserved stock{% endblock %}
+{% block page_subtitle %}Stock earmarked for open sales orders — issued on dispatch, released on cancel{% endblock %}
+
+{% block content %}
+<section class="card">
+  {% if reservations %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th>Order</th><th>Item</th><th>From</th><th style="text-align: right;">Reserved</th><th style="text-align: right;">Issued</th><th>Since</th><th></th></tr></thead>
+      <tbody>
+      {% for r in reservations %}
+        <tr>
+          <td><a href="{{ url_for('orders.view', oid=r.order_id) }}#materials"><strong class="text-mono">{{ r.order.number }}</strong></a> {{ order_badge(r.order) }}
+            <div class="text-muted" style="font-size: 12px;">{{ r.order.company.name if r.order.company else (r.order.ship_name or '') }}</div></td>
+          <td>{{ item_cell(r.item) }}</td>
+          <td>{{ r.warehouse.code }}</td>
+          <td class="text-mono" style="text-align: right;">{{ r.quantity | qty }} <span class="text-muted">{{ r.item.unit }}</span></td>
+          <td class="text-mono" style="text-align: right;">{{ r.issued | qty if r.issued else '—' }}</td>
+          <td style="white-space: nowrap;">{{ r.created_at.strftime('%d %b') }}</td>
+          <td style="text-align: right; white-space: nowrap;">
+            {{ post_button(url_for('erp_stock.issue_reservation', rid=r.id), 'Issue', confirm='Take ' ~ (r.outstanding | qty) ~ ' ' ~ r.item.unit ~ ' of ' ~ r.item.sku ~ ' out of stock?') }}
+            {{ post_button(url_for('erp_stock.release_reservation', rid=r.id), 'Release', confirm='Release this reservation?') }}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    {{ empty_state('package', 'Nothing reserved', 'Open a sales order and use the Materials card to reserve blanks and packaging for it.') }}
+  {% endif %}
+</section>
+{% endblock %}

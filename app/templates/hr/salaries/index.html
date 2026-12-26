@@ -1,0 +1,63 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/pagination.html" import render as render_pagination %}
+{% from "hr/_macros.html" import person, empty_state %}
+
+{% block title %}Salary structures{% endblock %}
+{% block page_title %}Salary structures{% endblock %}
+{% block page_subtitle %}Current monthly pay for each employee{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--primary btn--sm" href="{{ url_for('hr_salaries.create') }}">{{ icon('plus') }} Set salary</a>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  <form class="toolbar" method="get">
+    <div class="search">{{ icon('search') }}<input type="text" name="q" value="{{ q }}" placeholder="Search employee…" class="input"></div>
+    <select name="department" class="select" data-autosubmit style="width: auto; min-width: 160px;">
+      <option value="">All departments</option>
+      {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if department == d.id }}>{{ d.name }}</option>{% endfor %}
+    </select>
+    <label class="checkbox" style="font-size: 13px;"><input type="checkbox" name="missing" value="1" data-autosubmit {{ 'checked' if missing }}> Only without salary</label>
+    <button class="btn btn--ghost" type="submit">{{ icon('search') }} Search</button>
+    {% if q or department or missing %}<a class="btn btn--ghost" href="{{ url_for('hr_salaries.index') }}">{{ icon('x') }} Clear</a>{% endif %}
+  </form>
+
+  {% if rows %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th>Employee</th><th>Effective from</th><th>Basic</th><th>Gross</th><th>Deductions</th><th>Net / month</th><th>CTC / year</th><th style="text-align: right;">Actions</th></tr></thead>
+      <tbody>
+      {% for e, s in rows %}
+        <tr>
+          <td>{{ person(e, e.designation.title if e.designation else e.employee_code) }}</td>
+          {% if s %}
+          <td class="text-mono text-muted">{{ s.effective_from.strftime('%d %b %Y') }}</td>
+          <td class="text-mono">{{ s.basic | inr }}</td>
+          <td class="text-mono">{{ s.gross | inr }}</td>
+          <td class="text-mono text-muted">{{ s.total_deductions | inr }}</td>
+          <td class="text-mono"><strong>{{ s.net | inr }}</strong></td>
+          <td class="text-mono text-muted">{{ s.ctc_annual | inr }}</td>
+          <td class="cell-actions">
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_salaries.create', employee=e.id) }}">{{ icon('trend-up') }} Revise</a>
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_salaries.edit', salary_id=s.id) }}">{{ icon('edit') }}</a>
+          </td>
+          {% else %}
+          <td colspan="6"><span class="badge badge--warning">No salary set — skipped in payroll</span></td>
+          <td class="cell-actions"><a class="btn btn--primary btn--sm" href="{{ url_for('hr_salaries.create', employee=e.id) }}">{{ icon('plus') }} Set salary</a></td>
+          {% endif %}
+        </tr>
+      {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr><td colspan="3" class="text-muted">This page</td><td class="text-mono"><strong>{{ page_gross | inr }}</strong></td><td></td><td class="text-mono"><strong>{{ page_net | inr }}</strong></td><td colspan="2"></td></tr>
+      </tfoot>
+    </table>
+  </div>
+  {{ render_pagination(pagination, 'hr_salaries.index', noun='employee', q=q or None, department=department or None, missing='1' if missing else None) }}
+  {% else %}
+    {{ empty_state('wallet', 'No employees found', 'Add employees first, then set their monthly salary here.', url_for('hr_employees.create'), 'Add employee') }}
+  {% endif %}
+</section>
+{% endblock %}

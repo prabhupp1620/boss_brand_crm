@@ -1,0 +1,43 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import field %}
+
+{% block title %}{{ 'Edit ' ~ supplier.name if supplier else 'New supplier' }}{% endblock %}
+{% block page_title %}{{ 'Edit supplier' if supplier else 'New supplier' }}{% endblock %}
+{% block page_subtitle %}{{ supplier.name if supplier else '' }}{% endblock %}
+
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('erp_suppliers.index') }}">Suppliers</a>{{ icon('chevron-right') }}
+  {% if supplier %}<a href="{{ url_for('erp_suppliers.view', sid=supplier.id) }}">{{ supplier.name }}</a>{{ icon('chevron-right') }}{% endif %}
+  <span>{{ 'Edit' if supplier else 'New' }}</span></div>
+<form method="post" novalidate style="max-width: 880px;">
+  {{ form.hidden_tag() }}
+  <section class="card">
+    <div class="card__head"><div><h2>Supplier</h2></div></div>
+    <div class="card__body"><div class="form-grid">
+      {{ field(form.name) }}{{ field(form.category) }}
+      {{ field(form.contact_person) }}{{ field(form.phone) }}
+      {{ field(form.email) }}{{ field(form.payment_terms_days, 'Bill due date = bill date + these days.') }}
+      {{ field(form.gstin, 'Its state code decides CGST+SGST vs IGST on purchase orders.') }}{{ field(form.pan) }}
+    </div></div>
+  </section>
+  <section class="card" style="margin-top: 18px;">
+    <div class="card__head"><div><h2>Address</h2></div></div>
+    <div class="card__body"><div class="form-grid">
+      {{ field(form.address) }}
+      {{ field(form.city) }}{{ field(form.state, 'Same state as your business → CGST + SGST; otherwise IGST.') }}{{ field(form.pincode) }}
+    </div></div>
+  </section>
+  <section class="card" style="margin-top: 18px;">
+    <div class="card__head"><div><h2>Bank details</h2><p>For paying their bills</p></div></div>
+    <div class="card__body"><div class="form-grid">
+      {{ field(form.bank_name) }}{{ field(form.bank_account) }}{{ field(form.bank_ifsc) }}
+      {{ field(form.notes) }}{{ field(form.is_active) }}
+    </div></div>
+    <div class="card__foot">
+      <a class="btn btn--ghost" href="{{ url_for('erp_suppliers.view', sid=supplier.id) if supplier else url_for('erp_suppliers.index') }}">Cancel</a>
+      <div style="margin-left: auto;">{{ form.submit(class="btn btn--primary") }}</div>
+    </div>
+  </section>
+</form>
+{% endblock %}

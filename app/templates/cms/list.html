@@ -1,0 +1,104 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "cms/_macros.html" import row_actions, status %}
+
+{% block title %}{{ spec.plural }} · Website content{% endblock %}
+{% block page_title %}{{ spec.plural }}{% endblock %}
+{% block page_subtitle %}{{ spec.intro }}{% endblock %}
+
+{% block topbar_actions %}
+  {% if spec.can_create is not defined or spec.can_create %}
+  <a class="btn btn--primary btn--sm" href="{{ url_for('cms.create', res=res, **({spec.group: group} if spec.group and group else {})) }}">{{ icon('plus') }} New {{ spec.label | lower }}</a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+{% set back = request.full_path.rstrip('?') %}
+<div class="crumbs">
+  <a href="{{ url_for('cms.index') }}">Website content</a>{{ icon('chevron-right') }}<span>{{ spec.plural }}</span>
+</div>
+
+{% if spec.group %}
+<div class="hr-tabs">
+  <a href="{{ url_for('cms.listing', res=res, q=term or None) }}" class="{{ 'is-active' if not group }}">All</a>
+  {% for g in groups %}
+  <a href="{{ url_for('cms.listing', res=res, g=g, q=term or None) }}" class="{{ 'is-active' if group == g }}">
+    {{ pages[g][0] if spec.group == 'page' and g in pages else ({'primary': 'Top navigation', 'footer': 'Footer'}[g] if spec.group == 'menu' and g in ('primary', 'footer') else g | title if spec.group == 'status' else g) }}
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+
+<section class="card">
+  <form class="toolbar" method="get">
+    {% if group %}<input type="hidden" name="g" value="{{ group }}">{% endif %}
+    <div class="search">{{ icon('search') }}<input type="text" name="q" value="{{ term }}" placeholder="Search {{ spec.plural | lower }}…" class="input"></div>
+    <button class="btn btn--ghost" type="submit">{{ icon('search') }} Search</button>
+    {% if term %}<a class="btn btn--ghost" href="{{ url_for('cms.listing', res=res, g=group or None) }}">{{ icon('x') }} Clear</a>{% endif %}
+  </form>
+
+  {% if rows %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          {% for col, label in spec.columns %}<th>{{ label }}</th>{% endfor %}
+          {% if spec.can_move is not defined or spec.can_move %}<th class="text-mono">Order</th>{% endif %}
+          <th>Status</th>
+          <th style="text-align: right;">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr style="{{ 'opacity: .6;' if (r.is_active is defined and not r.is_active) }}">
+          {% for col, label in spec.columns %}
+          {% set v = r[col] %}
+          {% set bold = loop.index == (2 if spec.columns[0][0] in ('key', 'section', 'page', 'menu') and spec.columns|length > 1 else 1) %}
+          <td class="{{ 'text-mono text-muted' if col in ('key', 'section', 'href', 'slug') else '' }}">
+            {% if bold %}<strong>{% endif %}
+            {% if col == 'page' %}{{ pages[v][0] if v in pages else v }}
+            {% elif col == 'menu' %}{{ {'primary': 'Top navigation', 'footer': 'Footer'}[v] | default(v) }}
+            {% elif col == 'rating' %}{{ '★' * (v or 0) }}<span class="text-muted">{{ '★' * (5 - (v or 0)) }}</span>
+            {% else %}{{ (v | string | truncate(90)) if v is not none else '—' }}{% endif %}
+            {% if bold %}</strong>{% endif %}
+          </td>
+          {% endfor %}
+          {% if spec.can_move is not defined or spec.can_move %}<td class="text-mono text-muted">{{ r.sort_order }}</td>{% endif %}
+          <td>
+            {% if res == 'reviews' %}
+              <span class="badge badge--{{ {'published': 'success', 'pending': 'warning', 'rejected': 'neutral', 'spam': 'danger'}[r.status] | default('neutral') }}">{{ r.status | title }}</span>
+            {% elif r.is_active is defined %}{{ status(r) }}{% endif %}
+          </td>
+          <td class="cell-actions">
+            {% if res == 'reviews' %}
+              {% for st, lbl, ic in [('published', 'Publish', 'check'), ('rejected', 'Reject', 'x'), ('spam', 'Spam', 'alert')] if r.status != st %}
+              <form method="post" action="{{ url_for('cms.review_status', rid=r.id, status=st) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ back }}">
+                <button class="btn btn--ghost btn--sm" type="submit">{{ icon(ic) }} {{ lbl }}</button>
+              </form>
+              {% endfor %}
+              <a class="btn btn--ghost btn--sm" href="{{ url_for('cms.edit', res=res, rid=r.id, next=back) }}">{{ icon('edit') }} Edit</a>
+              {% if can_delete %}
+              <form method="post" action="{{ url_for('cms.delete', res=res, rid=r.id) }}" data-confirm="Delete this review permanently?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ back }}">
+                <button class="btn btn--danger btn--sm" type="submit">{{ icon('trash') }}</button>
+              </form>
+              {% endif %}
+            {% else %}
+              {{ row_actions(res, r, back, can_delete, delete_ok=(spec.can_delete is not defined or spec.can_delete), label=r[spec.title_field] or '', can_move=(spec.can_move is not defined or spec.can_move)) }}
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">
+    <div class="empty__icon">{{ icon(spec.icon) }}</div>
+    <h3>{{ 'Nothing matches' if term or group else 'Nothing here yet' }}</h3>
+    <p>{{ spec.intro }}</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% from "partials/icons.html" import icon %}
+
+{% macro stage_badge(stage) -%}
+  {%- set tones = {'new': 'info', 'contacted': 'neutral', 'interested': 'warning', 'quoted': 'info',
+                   'won': 'success', 'lost': 'neutral', 'do-not-call': 'danger'} -%}
+  <span class="badge badge--{{ tones.get(stage, 'neutral') }}">{{ 'Do not call' if stage == 'do-not-call' else stage | label }}</span>
+{%- endmacro %}
+
+{% macro call_badge(call) -%}
+  {%- set tones = {'completed': 'success', 'no-answer': 'warning', 'busy': 'warning', 'agent-missed': 'danger',
+                   'failed': 'danger', 'cancelled': 'neutral', 'ringing': 'info', 'in-progress': 'info', 'initiated': 'neutral'} -%}
+  <span class="badge badge--{{ tones.get(call.status, 'neutral') }}" data-call-badge>{{ call.status_label }}</span>
+{%- endmacro %}
+
+{% macro direction(call) -%}
+  <span class="cc-dir cc-dir--{{ call.direction }}" title="{{ call.direction | title }}">{{ icon('phone-in' if call.direction == 'inbound' else 'phone-out') }}</span>
+{%- endmacro %}
+
+{# Customer avatar + name (+ company). `full` decides whether the number is shown or masked. #}
+{% macro customer_cell(c, full=True, sub=None, link=True) -%}
+  <div class="cell-user">
+    <div class="avatar avatar--sm">{{ c.initials }}</div>
+    <div style="min-width: 0;">
+      {% if link %}<a href="{{ url_for('calling_customers.view', customer_id=c.id) }}"><strong>{{ c.name }}</strong></a>
+      {% else %}<strong>{{ c.name }}</strong>{% endif %}
+      <span>{% if sub is not none %}{{ sub }}{% else %}{{ c.company or '' }}{{ ' · ' if c.company and c.phone }}{{ (c.phone_display if full else c.phone_masked) }}{% endif %}</span>
+    </div>
+  </div>
+{%- endmacro %}
+
+{% macro ago(dt, today) -%}
+  {%- if not dt -%}<span class="text-muted">—</span>
+  {%- else -%}
+    {%- set secs = (today - dt).total_seconds() -%}
+    {%- if secs < 0 -%}{{ dt.strftime('%d %b, %I:%M %p') }}
+    {%- elif secs < 3600 -%}{{ (secs // 60) | int }}m ago
+    {%- elif secs < 86400 -%}{{ (secs // 3600) | int }}h ago
+    {%- elif secs < 86400 * 7 -%}{{ (secs // 86400) | int }}d ago
+    {%- else -%}on {{ dt.strftime('%d %b %Y') }}{%- endif -%}
+  {%- endif -%}
+{%- endmacro %}

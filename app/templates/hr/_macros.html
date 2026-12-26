@@ -1,0 +1,68 @@
+{% from "partials/icons.html" import icon %}
+
+{# One form field with label, hint and errors. Booleans render as a checkbox. #}
+{% macro field(f, hint=None, full=False) -%}
+  {% if f.type == 'BooleanField' %}
+  <div class="field {{ 'field--full' if full }}" style="align-self: end;">
+    <label class="checkbox">{{ f() }} {{ f.label.text }}</label>
+    {% if hint %}<div class="field__hint">{{ hint }}</div>{% endif %}
+  </div>
+  {% else %}
+  <div class="field {{ 'field--error' if f.errors }} {{ 'field--full' if full or f.type == 'TextAreaField' }}">
+    {{ f.label }}
+    {% if f.type == 'SelectField' %}{{ f(class="select") }}{% else %}{{ f(class="input") }}{% endif %}
+    {% if hint %}<div class="field__hint">{{ hint }}</div>{% endif %}
+    {% for e in f.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+  </div>
+  {% endif %}
+{%- endmacro %}
+
+{# Label/value row for detail pages. Renders an em dash when empty. #}
+{% macro row(label, value, mono=false) -%}
+  <div class="hr-row">
+    <div class="text-muted">{{ label }}</div>
+    <div {% if mono %}class="text-mono"{% endif %}>
+      {%- if value or value == 0 %}{{ value }}{% else %}<span class="text-muted">—</span>{% endif -%}
+    </div>
+  </div>
+{%- endmacro %}
+
+{% macro status_badge(status, text=None) -%}
+  {%- set tones = {
+    'active': 'success', 'probation': 'info', 'notice': 'warning', 'exited': 'neutral',
+    'pending': 'warning', 'approved': 'success', 'rejected': 'danger', 'cancelled': 'neutral',
+    'draft': 'warning', 'processed': 'info', 'paid': 'success',
+    'present': 'success', 'wfh': 'info', 'half-day': 'warning', 'absent': 'danger',
+    'on-leave': 'info', 'holiday': 'neutral', 'weekly-off': 'neutral',
+  } -%}
+  <span class="badge badge--{{ tones.get(status, 'neutral') }}">{{ text or (status | replace('-', ' ') | title) }}</span>
+{%- endmacro %}
+
+{% macro person(emp, sub=None, link=True) -%}
+  <div class="cell-user">
+    <div class="avatar avatar--sm">{{ emp.initials }}</div>
+    <div>
+      {% if link %}<a href="{{ url_for('hr_employees.view', emp_id=emp.id) }}"><strong>{{ emp.full_name }}</strong></a>
+      {% else %}<strong>{{ emp.full_name }}</strong>{% endif %}
+      <span class="text-mono">{{ sub if sub is not none else emp.employee_code }}</span>
+    </div>
+  </div>
+{%- endmacro %}
+
+{% macro empty_state(icon_name, title, text, url=None, action=None) -%}
+  <div class="empty">
+    <div class="empty__icon">{{ icon(icon_name) }}</div>
+    <h3>{{ title }}</h3>
+    <p>{{ text }}</p>
+    {% if url %}<a class="btn btn--primary" href="{{ url }}">{{ icon('plus') }} {{ action }}</a>{% endif %}
+  </div>
+{%- endmacro %}
+
+{# POST button (CSRF-protected) for one-click actions. #}
+{% macro post_button(url, label, icon_name=None, cls='btn--ghost', confirm=None, next=None, note=False) -%}
+  <form method="post" action="{{ url }}" style="display: inline-flex; gap: 6px;" {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <button class="btn {{ cls }} btn--sm" type="submit">{% if icon_name %}{{ icon(icon_name) }} {% endif %}{{ label }}</button>
+  </form>
+{%- endmacro %}

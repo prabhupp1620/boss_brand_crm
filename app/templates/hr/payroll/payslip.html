@@ -1,0 +1,73 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+
+{% block title %}Payslip · {{ emp.full_name }} · {{ run.period_label }}{% endblock %}
+{% block page_title %}Payslip{% endblock %}
+{% block page_subtitle %}{{ emp.full_name }} · {{ run.period_label }}{% endblock %}
+
+{% block topbar_actions %}
+  <button class="btn btn--primary btn--sm" type="button" onclick="window.print()">{{ icon('printer') }} Print / PDF</button>
+{% endblock %}
+
+{% block content %}
+<div class="crumbs hr-noprint">
+  <a href="{{ url_for('hr_payroll.view', run_id=run.id) }}">Payroll {{ run.period_label }}</a>
+  {{ icon('chevron-right') }}
+  <span>{{ emp.full_name }}</span>
+</div>
+
+<article class="card hr-payslip">
+  <header class="hr-payslip__head">
+    <div>
+      <div class="brand-mark">BB</div>
+    </div>
+    <div>
+      <h2>{{ app_name }}</h2>
+      <p class="text-muted">Payslip for {{ run.period_label }}</p>
+    </div>
+    <div style="margin-left: auto; text-align: right;">
+      <div class="text-muted" style="font-size: 12px;">Net pay</div>
+      <div class="text-mono" style="font-size: 24px; font-weight: 700;">{{ slip.net_pay | inr }}</div>
+    </div>
+  </header>
+
+  <div class="hr-payslip__meta">
+    <div><span>Employee</span><strong>{{ emp.full_name }}</strong></div>
+    <div><span>Employee code</span><strong class="text-mono">{{ emp.employee_code }}</strong></div>
+    <div><span>Designation</span><strong>{{ emp.designation.title if emp.designation else '—' }}</strong></div>
+    <div><span>Department</span><strong>{{ emp.department.name if emp.department else '—' }}</strong></div>
+    <div><span>Date of joining</span><strong>{{ emp.date_of_joining.strftime('%d %b %Y') }}</strong></div>
+    <div><span>PAN</span><strong class="text-mono">{{ emp.pan or '—' }}</strong></div>
+    <div><span>UAN</span><strong class="text-mono">{{ emp.uan or '—' }}</strong></div>
+    <div><span>Bank</span><strong>{{ emp.bank_name or '—' }}{% if emp.bank_account_no %} · {{ emp.masked_account }}{% endif %}</strong></div>
+    <div><span>Days in month</span><strong class="text-mono">{{ slip.days_in_month }}</strong></div>
+    <div><span>Paid days</span><strong class="text-mono">{{ slip.paid_days | days }}</strong></div>
+    <div><span>Loss-of-pay days</span><strong class="text-mono">{{ slip.lop_days | days }}</strong></div>
+  </div>
+
+  <div class="hr-payslip__cols">
+    <table class="table">
+      <thead><tr><th>Earnings</th><th style="text-align: right;">Amount</th></tr></thead>
+      <tbody>
+        {% for f in earnings %}{% if slip[f] | float %}<tr><td>{{ labels[f] }}</td><td class="text-mono" style="text-align: right;">{{ slip[f] | inr }}</td></tr>{% endif %}{% endfor %}
+        {% if slip.bonus | float %}<tr><td>{{ labels['bonus'] }}</td><td class="text-mono" style="text-align: right;">{{ slip.bonus | inr }}</td></tr>{% endif %}
+      </tbody>
+      <tfoot><tr><td><strong>Gross earnings</strong></td><td class="text-mono" style="text-align: right;"><strong>{{ slip.gross | inr }}</strong></td></tr></tfoot>
+    </table>
+    <table class="table">
+      <thead><tr><th>Deductions</th><th style="text-align: right;">Amount</th></tr></thead>
+      <tbody>
+        {% for f in deductions %}{% if slip[f] | float %}<tr><td>{{ labels[f] }}</td><td class="text-mono" style="text-align: right;">{{ slip[f] | inr }}</td></tr>{% endif %}{% endfor %}
+        {% if slip.lop_deduction | float %}<tr><td>{{ labels['lop_deduction'] }} ({{ slip.lop_days | days }} days)</td><td class="text-mono" style="text-align: right;">{{ slip.lop_deduction | inr }}</td></tr>{% endif %}
+      </tbody>
+      <tfoot><tr><td><strong>Total deductions</strong></td><td class="text-mono" style="text-align: right;"><strong>{{ slip.total_deductions | inr }}</strong></td></tr></tfoot>
+    </table>
+  </div>
+
+  <footer class="hr-payslip__foot">
+    <div><span class="text-muted">Net pay for {{ run.period_label }}</span> <strong class="text-mono">{{ slip.net_pay | inr }}</strong></div>
+    {% if slip.note %}<p class="text-muted" style="margin-top: 6px;">{{ slip.note }}</p>{% endif %}
+    <p class="text-muted" style="font-size: 11.5px; margin-top: 10px;">This is a system-generated payslip and does not need a signature.</p>
+  </footer>
+</article>
+{% endblock %}

@@ -1,0 +1,52 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import field %}
+
+{% block title %}{{ 'Edit ' ~ item.sku if item else 'New item' }}{% endblock %}
+{% block page_title %}{{ 'Edit ' ~ item.sku if item else 'New stock item' }}{% endblock %}
+{% block page_subtitle %}{{ item.name if item else 'One SKU per colour and size, so stock is counted exactly' }}{% endblock %}
+
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('erp_items.index') }}">Stock items</a>{{ icon('chevron-right') }}
+  {% if item %}<a href="{{ url_for('erp_items.view', item_id=item.id) }}">{{ item.sku }}</a>{{ icon('chevron-right') }}{% endif %}
+  <span>{{ 'Edit' if item else 'New' }}</span></div>
+
+<form method="post" novalidate style="max-width: 880px;">
+  {{ form.hidden_tag() }}
+  <section class="card">
+    <div class="card__head"><div><h2>Item</h2></div></div>
+    <div class="card__body"><div class="form-grid">
+      {{ field(form.sku, 'Unique code, e.g. RN-180-BLK-M. Upper-cased on save.') }}{{ field(form.name) }}
+      {{ field(form.kind) }}{{ field(form.unit) }}
+      {{ field(form.colour) }}{{ field(form.size) }}
+      {{ field(form.product_id, 'Links a blank to the website product it is used for.') }}{{ field(form.supplier_id, 'Pre-fills purchase orders and low-stock reorders.') }}
+    </div></div>
+  </section>
+
+  <section class="card" style="margin-top: 18px;">
+    <div class="card__head"><div><h2>Tax & reordering</h2></div></div>
+    <div class="card__body"><div class="form-grid">
+      {{ field(form.hsn, 'e.g. 6109 for knitted T-shirts.') }}{{ field(form.gst_rate) }}
+      {{ field(form.reorder_level, 'Flagged as low when free stock (on hand minus reserved) drops to this.') }}{{ field(form.reorder_qty, 'Suggested quantity when you order more.') }}
+    </div></div>
+  </section>
+
+  {% if not item %}
+  <section class="card" style="margin-top: 18px;">
+    <div class="card__head"><div><h2>Opening stock</h2><p>What you already have, if any — recorded in the stock ledger</p></div></div>
+    <div class="card__body"><div class="form-grid">
+      {{ field(form.opening_qty) }}{{ field(form.opening_cost, 'Purchase price excluding GST; starts the average cost.') }}
+      {{ field(form.opening_warehouse) }}
+    </div></div>
+  </section>
+  {% endif %}
+
+  <section class="card" style="margin-top: 18px;">
+    <div class="card__body"><div class="form-grid">{{ field(form.notes) }}{{ field(form.is_active, 'Inactive items are hidden from lists and pickers.') }}</div></div>
+    <div class="card__foot">
+      <a class="btn btn--ghost" href="{{ url_for('erp_items.view', item_id=item.id) if item else url_for('erp_items.index') }}">Cancel</a>
+      <div style="margin-left: auto;">{{ form.submit(class="btn btn--primary") }}</div>
+    </div>
+  </section>
+</form>
+{% endblock %}

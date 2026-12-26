@@ -1,0 +1,122 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import field %}
+
+{% block title %}{{ title }}{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block page_subtitle %}Pick stock items, or leave the item empty for a service line (printing, job work){% endblock %}
+
+{% macro line_row(l=None) -%}
+  <tr class="so-line">
+    <td>
+      <select name="line_item" class="select po-item" aria-label="Item">
+        <option value="">— service / not stocked —</option>
+        {% for i in items %}<option value="{{ i.id }}" {{ 'selected' if l and l.item_id == i.id }}>{{ i.sku }} · {{ i.name }}{% if i.variant %} · {{ i.variant }}{% endif %}</option>{% endfor %}
+      </select>
+      <input name="line_desc" class="input po-desc" placeholder="Description" value="{{ l.description if l else '' }}" aria-label="Description">
+    </td>
+    <td><input name="line_qty" class="input so-qty text-mono" inputmode="decimal" value="{{ l.quantity | qty if l and l.quantity else '' }}" aria-label="Quantity"><div class="text-muted po-unit" style="font-size: 12px; margin-top: 2px;">{{ l.item.unit if l and l.item else '' }}</div></td>
+    <td><input name="line_price" class="input so-price text-mono" inputmode="decimal" value="{{ l.unit_price if l else '' }}" aria-label="Unit price"></td>
+    <td><input name="line_gst" class="input so-gst text-mono" inputmode="decimal" value="{{ l.gst_rate if l else 5 }}" aria-label="GST %"></td>
+    <td class="text-mono so-amount" style="text-align: right; white-space: nowrap;">—</td>
+    <td><button type="button" class="btn btn--ghost btn--sm so-remove" title="Remove line" aria-label="Remove line">{{ icon('x') }}</button></td>
+  </tr>
+{%- endmacro %}
+
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('erp_pos.index') }}">Purchase orders</a>{{ icon('chevron-right') }}
+  {% if po %}<a href="{{ url_for('erp_pos.view', po_id=po.id) }}">{{ po.number }}</a>{{ icon('chevron-right') }}{% endif %}
+  <span>{{ 'Edit' if po else 'New' }}</span></div>
+
+<form method="post" novalidate id="poForm">
+  {{ form.hidden_tag() }}
+  <section class="card">
+    <div class="card__head"><div><h2>Supplier & delivery</h2></div></div>
+    <div class="card__body"><div class="form-grid">
+      {{ field(form.supplier_id) }}{{ field(form.warehouse_id) }}
+      {{ field(form.order_date) }}{{ field(form.expected_date) }}
+      {{ field(form.sales_order_id, 'Optional — links this purchase to a customer order.') }}
+    </div></div>
+  </section>
+
+  <section class="card" style="margin-top: 18px;">
+    <div class="card__head"><div><h2>Lines</h2><p>Picking an item fills its description, last purchase price and GST</p></div></div>
+    <div class="card__body card__body--flush table-wrap">
+      <table class="table so-lines">
+        <thead><tr><th style="min-width: 280px;">Item</th><th style="width: 110px;">Qty</th><th style="width: 120px;">Unit ₹</th><th style="width: 80px;">GST %</th><th style="text-align: right; width: 120px;">Amount</th><th style="width: 44px;"></th></tr></thead>
+        <tbody id="soLines">{% for l in lines %}{{ line_row(l) }}{% else %}{{ line_row() }}{% endfor %}</tbody>
+      </table>
+      <template id="soLineTpl">{{ line_row() }}</template>
+    </div>
+    <div class="card__foot">
+      <button type="button" class="btn btn--ghost btn--sm" id="soAdd">{{ icon('plus') }} Add line</button>
+      <div class="so-totals">
+        <div><span>Subtotal</span><strong id="soSub">—</strong></div>
+        <div><span>GST</span><strong id="soTax">—</strong></div>
+        <div><span>{{ form.shipping_charge.label.text }}</span>{{ form.shipping_charge(class="input so-mini text-mono", id="soShip") }}</div>
+        <div class="so-totals__grand"><span>Total</span><strong id="soTotal">—</strong></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" style="margin-top: 18px;">
+    <div class="card__body"><div class="form-grid">{{ field(form.notes) }}{{ field(form.internal_notes) }}</div></div>
+    <div class="card__foot">
+      <a class="btn btn--ghost" href="{{ url_for('erp_pos.view', po_id=po.id) if po else url_for('erp_pos.index') }}">Cancel</a>
+      <div style="margin-left: auto;">{{ form.submit(class="btn btn--primary") }}</div>
+    </div>
+  </section>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var catalogue = {{ catalogue | tojson }};
+  var body = document.getElementById("soLines"), tpl = document.getElementById("soLineTpl");
+  var inr = function (n) { return "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var num = function (el) { var v = parseFloat((el && el.value || "").replace(/,/g, "")); return isNaN(v) ? 0 : v; };
+  var r2 = function (n) { return Math.round(n * 100) / 100; };
+  var supplier = document.getElementById("supplier_id");
+
+  function recalc() {
+    var sub = 0, tax = 0;
+    body.querySelectorAll(".so-line").forEach(function (row) {
+      var amt = r2(num(row.querySelector(".so-qty")) * num(row.querySelector(".so-price")));
+      row.querySelector(".so-amount").textContent = amt ? inr(amt) : "—";
+      sub += amt; tax += r2(amt * num(row.querySelector(".so-gst")) / 100);
+    });
+    document.getElementById("soSub").textContent = inr(sub);
+    document.getElementById("soTax").textContent = inr(tax);
+    document.getElementById("soTotal").textContent = inr(sub + tax + num(document.getElementById("soShip")));
+  }
+
+  function wire(row) {
+    var item = row.querySelector(".po-item"), desc = row.querySelector(".po-desc");
+    item.addEventListener("change", function () {
+      var it = catalogue[item.value];
+      row.querySelector(".po-unit").textContent = it ? it.unit : "";
+      if (!it) return recalc();
+      desc.value = it.name;
+      var q = row.querySelector(".so-qty"); if (!q.value && it.reorder) q.value = it.reorder;
+      row.querySelector(".so-price").value = it.cost ? it.cost.toFixed(2) : "";
+      row.querySelector(".so-gst").value = it.gst;
+      if (supplier && supplier.value === "0" && it.supplier) supplier.value = String(it.supplier);
+      recalc();
+    });
+    row.querySelector(".so-remove").addEventListener("click", function () {
+      if (body.querySelectorAll(".so-line").length > 1) row.remove();
+      else row.querySelectorAll("input").forEach(function (i) { if (!i.classList.contains("so-gst")) i.value = ""; });
+      recalc();
+    });
+  }
+  body.querySelectorAll(".so-line").forEach(wire);
+  document.getElementById("soAdd").addEventListener("click", function () {
+    body.appendChild(tpl.content.cloneNode(true));
+    var row = body.lastElementChild; wire(row); row.querySelector(".po-item").focus(); recalc();
+  });
+  document.getElementById("poForm").addEventListener("input", recalc);
+  recalc();
+})();
+</script>
+{% endblock %}

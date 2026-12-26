@@ -1,0 +1,42 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import empty_state, post_button %}
+
+{% block title %}Leave types{% endblock %}
+{% block page_title %}Leave types{% endblock %}
+{% block page_subtitle %}Kinds of leave and their yearly quota{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--primary btn--sm" href="{{ url_for('hr_leave_types.create') }}">{{ icon('plus') }} New leave type</a>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  {% if types %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th>Leave type</th><th>Code</th><th>Days / year</th><th>Pay</th><th>Requests</th><th>Status</th><th style="text-align: right;">Actions</th></tr></thead>
+      <tbody>
+      {% for t in types %}
+        <tr>
+          <td><strong>{{ t.name }}</strong>{% if t.description %}<div class="text-muted" style="font-size: 12.5px;">{{ t.description }}</div>{% endif %}</td>
+          <td class="text-mono">{{ t.code }}</td>
+          <td class="text-mono">{{ t.days_per_year | days if t.is_paid else '—' }}</td>
+          <td>{% if t.is_paid %}<span class="badge badge--success">Paid</span>{% else %}<span class="badge badge--warning">Unpaid · loss of pay</span>{% endif %}</td>
+          <td class="text-mono">{{ usage.get(t.id, 0) }}</td>
+          <td>{% if t.is_active %}<span class="badge badge--success">Active</span>{% else %}<span class="badge badge--neutral">Disabled</span>{% endif %}</td>
+          <td class="cell-actions">
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_leave_types.edit', type_id=t.id) }}">{{ icon('edit') }} Edit</a>
+            {{ post_button(url_for('hr_leave_types.toggle', type_id=t.id), 'Disable' if t.is_active else 'Enable', 'power') }}
+            {{ post_button(url_for('hr_leave_types.delete', type_id=t.id), '', 'trash', 'btn--danger', 'Delete “' ~ t.name ~ '”?') }}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    {{ empty_state('tag', 'No leave types yet', 'Add Casual, Sick and Earned leave to start tracking balances.', url_for('hr_leave_types.create'), 'Add leave type') }}
+  {% endif %}
+</section>
+{% endblock %}

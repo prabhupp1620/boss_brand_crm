@@ -1,0 +1,240 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import row, status_badge, person, post_button %}
+
+{% block title %}{{ emp.full_name }}{% endblock %}
+{% block page_title %}{{ emp.full_name }}{% endblock %}
+{% block page_subtitle %}{{ emp.employee_code }}{% if emp.designation %} · {{ emp.designation.title }}{% endif %}{% if emp.department %} · {{ emp.department.name }}{% endif %}{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_leaves.create', employee=emp.id) }}">{{ icon('umbrella') }} Record leave</a>
+  <a class="btn btn--primary btn--sm" href="{{ url_for('hr_employees.edit', emp_id=emp.id) }}">{{ icon('edit') }} Edit</a>
+{% endblock %}
+
+{% block content %}
+<div class="crumbs">
+  <a href="{{ url_for('hr_employees.index') }}">Employees</a>
+  {{ icon('chevron-right') }}
+  <span>{{ emp.full_name }}</span>
+</div>
+
+<section class="card">
+  <div class="card__head">
+    <div class="cell-user">
+      <div class="avatar avatar--lg">{{ emp.initials }}</div>
+      <div>
+        <h2>{{ emp.full_name }}</h2>
+        <p>{{ emp.designation.title if emp.designation else 'No designation' }} · {{ emp.type_label }} · joined {{ emp.date_of_joining.strftime('%d %b %Y') }}</p>
+      </div>
+    </div>
+    <div style="margin-left: auto;">{{ status_badge(emp.status, emp.status_label) }}</div>
+  </div>
+  <div class="card__body">
+    <div class="stat-grid" style="margin-bottom: 0;">
+      <div class="stat">
+        <div class="stat__label">Tenure</div>
+        <div class="stat__value" style="font-size: 20px;">{{ emp.tenure_label }}</div>
+      </div>
+      <div class="stat">
+        <div class="stat__label">Leave available ({{ year }})</div>
+        <div class="stat__value" style="font-size: 20px;">{{ balances | selectattr('type.is_paid') | sum(attribute='available') | days }} days</div>
+      </div>
+      <div class="stat">
+        <div class="stat__label">This month</div>
+        <div class="stat__value" style="font-size: 20px;">
+          {{ (month_marks.get('present', 0) + month_marks.get('wfh', 0)) }} present
+          <span class="text-muted" style="font-size: 13px;">· {{ month_marks.get('absent', 0) }} absent</span>
+        </div>
+      </div>
+      {% if hr_access.payroll %}
+      <div class="stat">
+        <div class="stat__label">Monthly net pay</div>
+        <div class="stat__value" style="font-size: 20px;">{{ salary.net | inr if salary else 'Not set' }}</div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<div class="grid-2" style="margin-top: 18px;">
+  <div>
+    <section class="card">
+      <div class="card__head"><div><h2>Job</h2><p>Role and reporting line</p></div></div>
+      <div class="card__body">
+        {{ row('Employee code', emp.employee_code, mono=true) }}
+        {{ row('Department', emp.department.name if emp.department else '') }}
+        {{ row('Designation', emp.designation.title if emp.designation else '') }}
+        <div class="hr-row">
+          <div class="text-muted">Reports to</div>
+          <div>{% if emp.manager %}<a href="{{ url_for('hr_employees.view', emp_id=emp.manager.id) }}">{{ emp.manager.full_name }}</a>{% else %}<span class="text-muted">—</span>{% endif %}</div>
+        </div>
+        {{ row('Employment type', emp.type_label) }}
+        {{ row('Date of joining', emp.date_of_joining.strftime('%d %b %Y')) }}
+        {{ row('Last working day', emp.date_of_exit.strftime('%d %b %Y') if emp.date_of_exit else '') }}
+        {{ row('Work location', emp.work_location) }}
+        {{ row('CRM login', emp.user.email if emp.user else '') }}
+        {% if reports %}
+        <div class="hr-row">
+          <div class="text-muted">Direct reports</div>
+          <div>{% for r in reports %}<a href="{{ url_for('hr_employees.view', emp_id=r.id) }}">{{ r.full_name }}</a>{{ ', ' if not loop.last }}{% endfor %}</div>
+        </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head">
+        <div><h2>Leave</h2><p>Recent requests</p></div>
+        <div class="card__actions"><a class="btn btn--ghost btn--sm" href="{{ url_for('hr_leaves.create', employee=emp.id) }}">{{ icon('plus') }} Record leave</a></div>
+      </div>
+      {% if leaves %}
+      <div class="card__body card__body--flush table-wrap">
+        <table class="table">
+          <thead><tr><th>Dates</th><th>Type</th><th>Days</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+          {% for l in leaves %}
+            <tr>
+              <td class="text-mono">{{ l.range_label }}</td>
+              <td>{{ l.leave_type.name }}</td>
+              <td class="text-mono">{{ l.days | days }}</td>
+              <td>{{ status_badge(l.status) }}</td>
+              <td class="cell-actions"><a class="btn btn--ghost btn--sm" href="{{ url_for('hr_leaves.view', leave_id=l.id) }}">{{ icon('eye') }}</a></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="card__body"><p class="text-muted">No leave recorded yet.</p></div>
+      {% endif %}
+    </section>
+
+    {% if hr_access.payroll %}
+    <section class="card" style="margin-top: 18px;" id="salary">
+      <div class="card__head">
+        <div><h2>Salary</h2><p>Monthly structure and revisions</p></div>
+        <div class="card__actions">
+          <a class="btn btn--primary btn--sm" href="{{ url_for('hr_salaries.create', employee=emp.id, next=url_for('hr_employees.view', emp_id=emp.id)) }}">
+            {{ icon('plus') }} {{ 'Revise salary' if salary else 'Set salary' }}</a>
+        </div>
+      </div>
+      {% if salary_history %}
+      <div class="card__body card__body--flush table-wrap">
+        <table class="table">
+          <thead><tr><th>Effective from</th><th>Gross</th><th>Deductions</th><th>Net</th><th></th><th></th></tr></thead>
+          <tbody>
+          {% for s in salary_history %}
+            <tr>
+              <td class="text-mono">{{ s.effective_from.strftime('%d %b %Y') }}{% if salary and s.id == salary.id %} <span class="badge badge--success">Current</span>{% elif s.effective_from > today %} <span class="badge badge--info">Upcoming</span>{% endif %}
+                {% if s.note %}<div class="text-muted" style="font-size: 12px;">{{ s.note }}</div>{% endif %}</td>
+              <td class="text-mono">{{ s.gross | inr }}</td>
+              <td class="text-mono text-muted">{{ s.total_deductions | inr }}</td>
+              <td class="text-mono"><strong>{{ s.net | inr }}</strong></td>
+              <td class="text-mono text-muted" style="font-size: 12px;">CTC {{ s.ctc_annual | inr }}/yr</td>
+              <td class="cell-actions">
+                <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_salaries.edit', salary_id=s.id, next=url_for('hr_employees.view', emp_id=emp.id)) }}">{{ icon('edit') }}</a>
+                {{ post_button(url_for('hr_salaries.delete', salary_id=s.id), '', 'trash', 'btn--danger', 'Delete this salary row?') }}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="card__body"><p class="text-muted">No salary set — this employee will be skipped in payroll.</p></div>
+      {% endif %}
+    </section>
+
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Payslips</h2><p>Last 12 months</p></div></div>
+      {% if payslips %}
+      <div class="card__body card__body--flush table-wrap">
+        <table class="table">
+          <thead><tr><th>Month</th><th>Paid days</th><th>Gross</th><th>Net pay</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+          {% for p in payslips %}
+            <tr>
+              <td>{{ p.run.period_label }}</td>
+              <td class="text-mono">{{ p.paid_days | days }} / {{ p.days_in_month }}</td>
+              <td class="text-mono">{{ p.gross | inr }}</td>
+              <td class="text-mono"><strong>{{ p.net_pay | inr }}</strong></td>
+              <td>{{ status_badge(p.run.status) }}</td>
+              <td class="cell-actions"><a class="btn btn--ghost btn--sm" href="{{ url_for('hr_payroll.payslip', slip_id=p.id) }}">{{ icon('file-text') }} Payslip</a></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="card__body"><p class="text-muted">No payslips yet.</p></div>
+      {% endif %}
+    </section>
+    {% endif %}
+  </div>
+
+  <div>
+    <section class="card">
+      <div class="card__head">
+        <div><h2>Leave balance</h2><p>{{ year }}</p></div>
+        <div class="card__actions">
+          <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_employees.view', emp_id=emp.id, year=year - 1) }}">{{ icon('chevron-left') }}</a>
+          <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_employees.view', emp_id=emp.id, year=year + 1) }}">{{ icon('chevron-right') }}</a>
+        </div>
+      </div>
+      <div class="card__body">
+        {% for b in balances %}
+          <div class="hr-balance">
+            <div>
+              <strong>{{ b.type.name }}</strong>
+              <div class="text-muted" style="font-size: 12px;">
+                {% if b.type.is_paid %}{{ b.used | days }} used{% if b.pending %} · {{ b.pending | days }} pending{% endif %} of {{ b.allocated | days }}
+                {% else %}Unpaid · {{ b.used | days }} taken{% endif %}
+              </div>
+            </div>
+            {% if b.type.is_paid %}
+            <a class="text-mono hr-balance__value" href="{{ url_for('hr_leaves.allocation', emp_id=emp.id, type_id=b.type.id, year=year) }}" title="Adjust allocation">{{ b.available | days }}</a>
+            {% endif %}
+          </div>
+        {% else %}
+          <p class="text-muted">No leave types set up. <a href="{{ url_for('hr_leave_types.create') }}">Add one</a>.</p>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Personal</h2><p>Contact details</p></div></div>
+      <div class="card__body">
+        {{ row('Email', emp.email) }}
+        {{ row('Phone', emp.phone) }}
+        {{ row('Gender', emp.gender | title if emp.gender else '') }}
+        {{ row('Date of birth', emp.date_of_birth.strftime('%d %b %Y') if emp.date_of_birth else '') }}
+        {{ row('Address', emp.address) }}
+        {{ row('Emergency contact', ((emp.emergency_contact_name or '') ~ (' · ' ~ emp.emergency_contact_phone if emp.emergency_contact_phone else '')).strip(' ·')) }}
+      </div>
+    </section>
+
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Bank &amp; statutory</h2><p>{{ 'Used on payslips' if hr_access.payroll else 'Masked — admins see full details' }}</p></div></div>
+      <div class="card__body">
+        {{ row('Bank', emp.bank_name) }}
+        {{ row('Account number', emp.bank_account_no if hr_access.payroll else emp.masked_account, mono=true) }}
+        {{ row('IFSC', emp.bank_ifsc, mono=true) }}
+        {{ row('PAN', emp.pan if hr_access.payroll else (emp.pan[:2] ~ '••••••' ~ emp.pan[-2:] if emp.pan else ''), mono=true) }}
+        {{ row('UAN', emp.uan, mono=true) }}
+      </div>
+    </section>
+
+    {% if emp.notes %}
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Notes</h2></div></div>
+      <div class="card__body"><div style="white-space: pre-wrap;">{{ emp.notes }}</div></div>
+    </section>
+    {% endif %}
+
+    <div style="margin-top: 18px; display: flex; justify-content: flex-end;">
+      {{ post_button(url_for('hr_employees.delete', emp_id=emp.id), 'Delete employee', 'trash', 'btn--danger',
+                     'Delete ' ~ emp.full_name ~ ' and all their leave, attendance and salary records? This cannot be undone.') }}
+    </div>
+  </div>
+</div>
+{% endblock %}

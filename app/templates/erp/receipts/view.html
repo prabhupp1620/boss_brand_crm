@@ -1,0 +1,71 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import row, field %}
+{% from "erp/_macros.html" import bill_badge, po_badge %}
+
+{% block title %}{{ grn.number }}{% endblock %}
+{% block page_title %}Goods receipt {{ grn.number }}{% endblock %}
+{% block page_subtitle %}{{ grn.supplier.name }} · {{ grn.received_on.strftime('%d %b %Y') }} · into {{ grn.warehouse.code }}{% endblock %}
+
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('erp_receipts.index') }}">Goods receipts</a>{{ icon('chevron-right') }}<span>{{ grn.number }}</span></div>
+
+<div class="grid-2">
+  <div>
+    <section class="card">
+      <div class="card__head"><div><h2>Received</h2><p>Against <a href="{{ url_for('erp_pos.view', po_id=grn.po_id) }}">{{ grn.po.number }}</a> {{ po_badge(grn.po) }}</p></div></div>
+      <div class="card__body card__body--flush table-wrap">
+        <table class="table">
+          <thead><tr><th>Item</th><th style="text-align: right;">Accepted</th><th style="text-align: right;">Rejected</th><th style="text-align: right;">Rate</th><th style="text-align: right;">Value</th></tr></thead>
+          <tbody>{% for l in grn.lines %}<tr>
+            <td>{% if l.item %}<a href="{{ url_for('erp_items.view', item_id=l.item.id) }}" class="text-mono"><strong>{{ l.item.sku }}</strong></a>{% endif %}
+              <div class="{{ 'text-muted' if l.item }}" style="font-size: 12.5px;">{{ l.po_line.description }}</div></td>
+            <td class="text-mono" style="text-align: right;">{{ l.quantity | qty }} <span class="text-muted">{{ l.po_line.unit }}</span></td>
+            <td class="text-mono {{ 'text-danger' if l.rejected > 0 }}" style="text-align: right;">{{ l.rejected | qty if l.rejected else '—' }}</td>
+            <td class="text-mono" style="text-align: right;">{{ l.unit_cost | inr }}</td>
+            <td class="text-mono" style="text-align: right;">{{ l.amount | inr }}</td>
+          </tr>{% endfor %}</tbody>
+          <tfoot>
+            <tr><td colspan="4" style="text-align: right;">Taxable value</td><td class="text-mono" style="text-align: right;">{{ grn.value | inr }}</td></tr>
+            <tr><td colspan="4" style="text-align: right;" class="text-muted">GST at PO rates</td><td class="text-mono" style="text-align: right;">{{ grn.tax | inr }}</td></tr>
+            <tr><td colspan="4" style="text-align: right;"><strong>Total</strong></td><td class="text-mono" style="text-align: right;"><strong>{{ (grn.value + grn.tax) | inr }}</strong></td></tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+  </div>
+  <div>
+    <section class="card">
+      <div class="card__head"><div><h2>Supplier bill</h2></div></div>
+      <div class="card__body">
+        {% if grn.bill %}
+          <div class="hr-list-row hr-list-row--split">
+            <div><a href="{{ url_for('erp_bills.view', bid=grn.bill.id) }}" class="text-mono"><strong>{{ grn.bill.bill_no }}</strong></a>
+              <span class="text-muted">· {{ grn.bill.bill_date.strftime('%d %b %Y') }}</span></div>
+            <div>{{ bill_badge(grn.bill) }} <span class="text-mono">{{ grn.bill.total | inr }}</span></div>
+          </div>
+        {% elif erp_access.manage %}
+          <form method="post" class="form-grid" novalidate>
+            {{ bform.hidden_tag() }}
+            {{ field(bform.bill_no) }}{{ field(bform.bill_date) }}
+            {{ field(bform.other_charges, 'Freight or loading on their bill, if any.') }}
+            <div class="field field--full"><div class="field__hint">Amount comes from this receipt: {{ grn.value | inr }} + GST {{ grn.tax | inr }}. Due date follows the supplier's {{ grn.supplier.payment_terms_days }}-day terms.</div></div>
+            <div class="field field--full"><button class="btn btn--primary btn--sm" type="submit">{{ icon('file-text') }} Record bill</button></div>
+          </form>
+        {% else %}<p class="text-muted">Not billed yet. A manager records the supplier's bill.</p>{% endif %}
+      </div>
+    </section>
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Details</h2></div></div>
+      <div class="card__body">
+        <div class="hr-row"><div class="text-muted">Supplier</div><div><a href="{{ url_for('erp_suppliers.view', sid=grn.supplier.id) }}">{{ grn.supplier.name }}</a></div></div>
+        {{ row('Into warehouse', grn.warehouse.code ~ ' · ' ~ grn.warehouse.name) }}
+        {{ row('Supplier invoice / challan', grn.supplier_invoice_no, mono=True) }}
+        {{ row('Note', grn.note) }}
+        {{ row('Posted by', (grn.created_by.name if grn.created_by else '') ~ ' · ' ~ grn.created_at.strftime('%d %b %Y, %I:%M %p')) }}
+        <div class="hr-row"><div class="text-muted">Stock ledger</div><div><a href="{{ url_for('erp_stock.moves', q=grn.number) }}">See the movements →</a></div></div>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

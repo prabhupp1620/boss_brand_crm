@@ -1,0 +1,56 @@
+{% from "partials/icons.html" import icon %}
+
+{# Inline row controls: up / down / show-hide / edit / delete. #}
+{% macro row_actions(res, row, back, can_delete, delete_ok=True, label='', can_move=True) -%}
+  {% if can_move %}
+  <form method="post" action="{{ url_for('cms.move', res=res, rid=row.id, direction='up') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ back }}">
+    <button class="btn btn--ghost btn--sm" type="submit" title="Move up">{{ icon('chevron-up') }}</button>
+  </form>
+  <form method="post" action="{{ url_for('cms.move', res=res, rid=row.id, direction='down') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ back }}">
+    <button class="btn btn--ghost btn--sm" type="submit" title="Move down">{{ icon('chevron-down') }}</button>
+  </form>
+  {% endif %}
+  {% if row.is_active is defined %}
+  <form method="post" action="{{ url_for('cms.toggle', res=res, rid=row.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ back }}">
+    <button class="btn btn--ghost btn--sm" type="submit" title="{{ 'Hide from the website' if row.is_active else 'Show on the website' }}">
+      {{ icon('eye' if not row.is_active else 'power') }} {{ 'Hide' if row.is_active else 'Show' }}
+    </button>
+  </form>
+  {% endif %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('cms.edit', res=res, rid=row.id, next=back) }}">{{ icon('edit') }} Edit</a>
+  {% if delete_ok and can_delete %}
+  <form method="post" action="{{ url_for('cms.delete', res=res, rid=row.id) }}" data-confirm="Delete “{{ label }}” from the website? The last version stays in the change history.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ back }}">
+    <button class="btn btn--danger btn--sm" type="submit" title="Delete">{{ icon('trash') }}</button>
+  </form>
+  {% endif %}
+{%- endmacro %}
+
+{% macro status(row) -%}
+  {% if row.is_active %}<span class="badge badge--success">Shown</span>{% else %}<span class="badge badge--neutral">Hidden</span>{% endif %}
+{%- endmacro %}
+
+{% macro action_badge(a) -%}
+  {% set cls = {'create': 'success', 'update': 'info', 'delete': 'danger', 'hide': 'warning', 'show': 'success', 'move': 'neutral', 'status': 'info'}[a] | default('neutral') %}
+  <span class="badge badge--{{ cls }}">{{ {'create': 'Added', 'update': 'Edited', 'delete': 'Deleted', 'hide': 'Hidden', 'show': 'Shown', 'move': 'Reordered', 'status': 'Status'}[a] | default(a) }}</span>
+{%- endmacro %}
+
+{% macro card_table(cards, back, can_delete) -%}
+<div class="table-wrap" style="border: 1px solid var(--border); border-radius: 10px;">
+  <table class="table">
+    <tbody>
+      {% for b in cards %}
+      <tr style="{{ 'opacity: .6;' if not b.is_active }}">
+        <td style="width: 110px;" class="text-muted text-mono">{{ b.icon or '' }}</td>
+        <td><strong>{{ b.title or '—' }}</strong>{% if b.body %}<div class="text-muted" style="font-size: 12.5px; max-width: 560px;">{{ b.body | truncate(140) }}</div>{% endif %}</td>
+        <td>{{ status(b) }}</td>
+        <td class="cell-actions">{{ row_actions('blocks', b, back, can_delete, label=b.title or 'this card') }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{%- endmacro %}

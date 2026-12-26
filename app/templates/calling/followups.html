@@ -1,0 +1,75 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/pagination.html" import render as render_pagination %}
+{% from "hr/_macros.html" import empty_state, post_button %}
+{% from "calling/_macros.html" import customer_cell %}
+
+{% block title %}Follow-ups{% endblock %}
+{% block page_title %}Follow-ups{% endblock %}
+{% block page_subtitle %}Callbacks and reminders{{ ' for the whole team' if rms and not rm else '' }}{% endblock %}
+
+{% block topbar_actions %}
+  {% if rms %}
+  <form method="get">
+    <input type="hidden" name="tab" value="{{ tab }}">
+    <select name="rm" class="select" data-autosubmit style="width: auto; min-width: 160px;">
+      <option value="">Everyone</option>
+      {% for u in rms %}<option value="{{ u.id }}" {{ 'selected' if rm == u.id }}>{{ u.name }}</option>{% endfor %}
+    </select>
+  </form>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="hr-tabs">
+  {% for key, text in (('overdue', 'Overdue'), ('today', 'Later today'), ('upcoming', 'Upcoming'), ('done', 'Done (30 days)')) %}
+  <a class="{{ 'is-active' if tab == key }}" href="{{ url_for('calling_followups.index', tab=key, rm=rm or None) }}">{{ text }} <span>{{ counts[key] }}</span></a>
+  {% endfor %}
+</div>
+
+<section class="card">
+  {% if items %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th>Customer</th><th>When</th><th>Type</th><th>Note</th>{% if rms %}<th>RM</th>{% endif %}<th style="text-align: right;">Actions</th></tr></thead>
+      <tbody>
+      {% for f in items %}
+        <tr>
+          <td>{{ customer_cell(f.customer) }}</td>
+          <td class="text-mono" style="white-space: nowrap;">
+            <span class="{{ 'text-danger' if f.status == 'open' and f.due_at < now }}">{{ f.due_at.strftime('%d %b, %I:%M %p') }}</span>
+            {% if f.status != 'open' %}<div class="text-muted" style="font-size: 12px;">{{ f.status | title }} {{ f.done_at.strftime('%d %b') if f.done_at }}</div>{% endif %}
+          </td>
+          <td><span class="badge badge--{{ 'danger' if f.kind == 'missed-call' else 'neutral' }}">{{ f.kind_label }}</span></td>
+          <td>{{ f.note or '' }}</td>
+          {% if rms %}<td>{{ f.user.name if f.user else '—' }}</td>{% endif %}
+          <td class="cell-actions">
+            {% if f.status == 'open' %}
+              {% if f.customer.owner_id == current_user.id and f.customer.is_callable %}
+              <form method="post" action="{{ url_for('calling_customers.call', customer_id=f.customer.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn--primary btn--sm" type="submit">{{ icon('phone') }} Call</button>
+              </form>
+              {% endif %}
+              <form method="post" action="{{ url_for('calling_followups.snooze', fid=f.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="when" value="tomorrow">
+                <input type="hidden" name="next" value="{{ request.full_path }}">
+                <button class="btn btn--ghost btn--sm" type="submit" title="Move to tomorrow 10 AM">{{ icon('clock') }} Tomorrow</button>
+              </form>
+              {{ post_button(url_for('calling_followups.done', fid=f.id), 'Done', 'check', next=request.full_path) }}
+              {{ post_button(url_for('calling_followups.cancel', fid=f.id), '', 'x', next=request.full_path, confirm='Cancel this follow-up?') }}
+            {% else %}
+              <a class="btn btn--ghost btn--sm" href="{{ url_for('calling_customers.view', customer_id=f.customer.id) }}">{{ icon('eye') }} Open</a>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ render_pagination(pagination, 'calling_followups.index', 'follow-up', tab=tab, rm=rm or None) }}
+  {% else %}
+    {{ empty_state('check-circle', 'Nothing here', {'overdue': 'No overdue follow-ups — nice.', 'today': 'Nothing else scheduled for today.', 'upcoming': 'No future follow-ups scheduled.', 'done': 'No follow-ups closed in the last 30 days.'}[tab]) }}
+  {% endif %}
+</section>
+{% endblock %}

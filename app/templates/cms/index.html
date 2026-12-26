@@ -1,0 +1,87 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "cms/_macros.html" import action_badge %}
+
+{% block title %}Website content{% endblock %}
+{% block page_title %}Website content{% endblock %}
+{% block page_subtitle %}Every heading, card, FAQ and list on the public site. Changes go live within a minute.{% endblock %}
+
+{% block topbar_actions %}
+  {% if website_url %}<a class="btn btn--ghost btn--sm" href="{{ website_url }}" target="_blank" rel="noopener">{{ icon('globe') }} Open website</a>{% endif %}
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="card__head"><div><h2>Pages</h2><p>Open a page to edit its sections in the order they appear.</p></div></div>
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th>Page</th><th>Address</th><th class="text-mono">Sections</th><th class="text-mono">Cards</th><th class="text-mono">FAQs</th><th></th></tr></thead>
+      <tbody>
+        {% for key, (label, path) in pages.items() %}
+        {% set s = stats.get(key, {}) %}
+        <tr>
+          <td><a href="{{ url_for('cms.page', page=key) }}"><strong>{{ label }}</strong></a>
+            {% if s.hidden %}<span class="badge badge--neutral" style="margin-left: 6px;">{{ s.hidden }} hidden</span>{% endif %}</td>
+          <td class="text-muted text-mono">{{ path }}</td>
+          <td class="text-mono">{{ s.sections or '—' }}</td>
+          <td class="text-mono">{{ s.cards or '—' }}</td>
+          <td class="text-mono">{{ s.faqs or '—' }}</td>
+          <td class="cell-actions">
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('cms.page', page=key) }}">{{ icon('edit') }} Edit content</a>
+            {% if website_url %}<a class="btn btn--ghost btn--sm" href="{{ website_url }}{{ path }}" target="_blank" rel="noopener" title="View on the website">{{ icon('eye') }}</a>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="erp-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; margin-top: 18px;">
+  <section class="card">
+    <div class="card__head"><div><h2>Lists on the site</h2><p>Content that repeats as cards or rows</p></div></div>
+    <div class="card__body card__body--flush table-wrap">
+      <table class="table">
+        <tbody>
+          {% for res in ['capabilities', 'process', 'industries', 'solutions', 'projects', 'policies', 'nav', 'faqs'] %}
+          {% set spec = resources[res] %}
+          <tr>
+            <td><a href="{{ url_for('cms.listing', res=res) }}"><strong>{{ spec.plural }}</strong></a>
+              <div class="text-muted" style="font-size: 12.5px;">{{ spec.intro }}</div></td>
+            <td class="text-mono text-muted" style="text-align: right;">{{ counts.get(res, '') }}</td>
+          </tr>
+          {% endfor %}
+          <tr>
+            <td><a href="{{ url_for('cms.listing', res='reviews', g='pending') }}"><strong>Reviews</strong></a>
+              <div class="text-muted" style="font-size: 12.5px;">Approve or reject reviews sent from the website</div></td>
+            <td style="text-align: right;">{% if pending %}<span class="badge badge--warning">{{ pending }} waiting</span>{% else %}<span class="text-mono text-muted">{{ counts.reviews }}</span>{% endif %}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card__head"><div><h2>Recent changes</h2><p>Who changed what</p></div>
+      <a class="btn btn--ghost btn--sm" href="{{ url_for('cms.history') }}">{{ icon('history') }} All changes</a></div>
+    <div class="card__body card__body--flush table-wrap">
+      {% if recent %}
+      <table class="table">
+        <tbody>
+          {% for e in recent %}
+          <tr>
+            <td>{{ action_badge(e.action) }}</td>
+            <td><a href="{{ url_for('cms.history_entry', hid=e.id) }}">{{ e.label }}</a>
+              <div class="text-muted" style="font-size: 12.5px;">{{ resources[e.resource].label if e.resource in resources else e.resource }} · {{ e.user_name or 'someone' }}</div></td>
+            <td class="text-muted text-mono" style="white-space: nowrap;">{{ e.at.strftime('%d %b, %H:%M') }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div class="card__body text-muted">No changes recorded yet.</div>
+      {% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}

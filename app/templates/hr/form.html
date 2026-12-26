@@ -1,0 +1,72 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import field %}
+
+{#
+  Generic HR form page. Context:
+    form, title, subtitle, back=(label, url)
+    sections   optional ((heading, blurb, (field names…)), …) — otherwise every field in order
+    hints      optional {field name: hint}
+    full       optional field names that span the full row
+    width      optional max width in px (default 760)
+    cancel     optional cancel URL (default back url)
+    extra_action optional (url, label) POST button shown in the footer
+#}
+
+{% block title %}{{ title }}{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block page_subtitle %}{{ subtitle }}{% endblock %}
+
+{% block content %}
+<div class="crumbs">
+  <a href="{{ back[1] }}">{{ back[0] }}</a>
+  {{ icon('chevron-right') }}
+  <span>{{ title }}</span>
+</div>
+
+<div style="max-width: {{ width or 760 }}px;">
+  {% block before_form %}{% endblock %}
+  <section class="card">
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {% if sections %}
+        {% for heading, blurb, names in sections %}
+        <div class="card__head" {% if not loop.first %}style="border-top: 1px solid var(--border);"{% endif %}>
+          <div><h2 style="font-size: 15px;">{{ heading }}</h2>{% if blurb %}<p>{{ blurb }}</p>{% endif %}</div>
+        </div>
+        <div class="card__body">
+          <div class="form-grid">
+            {% for name in names %}{{ field(form[name], (hints or {}).get(name), name in (full or ())) }}{% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="card__head">
+          <div><h2>{{ subtitle }}</h2></div>
+        </div>
+        <div class="card__body">
+          <div class="form-grid">
+            {% for f in form if f.type not in ('CSRFTokenField', 'SubmitField', 'HiddenField') %}
+              {{ field(f, (hints or {}).get(f.name), f.name in (full or ())) }}
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
+      {% block extra_fields %}{% endblock %}
+
+      <div class="card__foot">
+        <a class="btn btn--ghost" href="{{ cancel or back[1] }}">Cancel</a>
+        <div style="margin-left: auto;">{{ form.submit(class="btn btn--primary") }}</div>
+      </div>
+    </form>
+  </section>
+
+  {% if extra_action %}
+  <form method="post" action="{{ extra_action[0] }}" style="margin-top: 12px;" data-confirm="{{ extra_action[1] }}?">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn--ghost btn--sm" type="submit">{{ icon('refresh') }} {{ extra_action[1] }}</button>
+  </form>
+  {% endif %}
+  {% block after_form %}{% endblock %}
+</div>
+{% endblock %}

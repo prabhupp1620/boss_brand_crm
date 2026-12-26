@@ -1,0 +1,97 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "cms/_macros.html" import row_actions, status, card_table %}
+
+{% block title %}{{ page_label }} · Website content{% endblock %}
+{% block page_title %}{{ page_label }} page{% endblock %}
+{% block page_subtitle %}Sections in the order they appear on {{ path }}{% endblock %}
+
+{% block topbar_actions %}
+  {% if website_url %}<a class="btn btn--ghost btn--sm" href="{{ website_url }}{{ path }}" target="_blank" rel="noopener">{{ icon('eye') }} View page</a>{% endif %}
+{% endblock %}
+
+{% block content %}
+{% set back = request.path %}
+<div class="crumbs">
+  <a href="{{ url_for('cms.index') }}">Website content</a>{{ icon('chevron-right') }}<span>{{ page_label }}</span>
+</div>
+
+{% if extras %}
+<div class="hr-tabs">
+  <span class="text-muted" style="font-size: 13px; align-self: center;">Also on this page:</span>
+  {% for label, url in extras %}<a href="{{ url }}">{{ label }}</a>{% endfor %}
+</div>
+{% endif %}
+
+{% for kind, s in entries %}
+{% if kind == 'section' %}
+<section class="card" style="margin-bottom: 16px; {{ 'opacity: .7;' if not s.is_active }}">
+  <div class="card__head">
+    <div>
+      <div class="text-muted" style="font-size: 12px; text-transform: uppercase; letter-spacing: .06em;">{{ section_name(s.key) }} · <span class="text-mono" style="text-transform: none;">{{ s.key }}</span></div>
+      <h2 style="margin-top: 4px;">{{ s.title }}{% if s.highlight %} <span style="color: var(--brand-500);">{{ s.highlight }}</span>{% endif %}</h2>
+      {% if s.eyebrow %}<p>Eyebrow: {{ s.eyebrow }}</p>{% endif %}
+      {% if not s.is_active %}<p class="cms-hidden-note">Hidden. {{ hide_effect(s.key) }}</p>{% endif %}
+    </div>
+    <div style="display: flex; gap: 6px; align-items: center;">
+      {{ status(s) }}
+      {{ row_actions('sections', s, back, false, delete_ok=False, can_move=False) }}
+    </div>
+  </div>
+  <div class="card__body">
+    {% if s.description %}<p style="margin: 0 0 8px; white-space: pre-line;">{{ s.description }}</p>{% endif %}
+    {% if s.cta_label %}<div class="text-muted" style="font-size: 13px;">Button: <strong>{{ s.cta_label }}</strong> → <span class="text-mono">{{ s.cta_href or '—' }}</span></div>{% endif %}
+    {% if s.note %}<div class="text-muted" style="font-size: 13px;">Small print: {{ s.note }}</div>{% endif %}
+
+    {% set cards = by_section.get(s.key, []) %}
+    {% if cards %}
+    <div class="form-divider"></div>
+    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+      <strong style="font-size: 13px;">Cards in this section ({{ cards|length }})</strong>
+      <a class="btn btn--ghost btn--sm" href="{{ url_for('cms.create', res='blocks', section=s.key, next=back) }}">{{ icon('plus') }} Add card</a>
+    </div>
+    {{ card_table(cards, back, can_delete) }}
+    {% endif %}
+  </div>
+</section>
+{% else %}
+{% set cards = by_section.get(s, []) %}
+<section class="card" style="margin-bottom: 16px;">
+  <div class="card__head">
+    <div>
+      <div class="text-muted" style="font-size: 12px; text-transform: uppercase; letter-spacing: .06em;">Card group · <span class="text-mono" style="text-transform: none;">{{ s }}</span></div>
+      <h2 style="margin-top: 4px;">{{ section_name(s) }}</h2>
+    </div>
+    <a class="btn btn--ghost btn--sm" href="{{ url_for('cms.create', res='blocks', section=s, next=back) }}">{{ icon('plus') }} Add card</a>
+  </div>
+  <div class="card__body">{{ card_table(cards, back, can_delete) }}</div>
+</section>
+{% endif %}
+{% endfor %}
+
+
+
+<section class="card">
+  <div class="card__head">
+    <div><h2>FAQs ({{ faqs|length }})</h2><p>Shown in the questions block on this page</p></div>
+    <a class="btn btn--primary btn--sm" href="{{ url_for('cms.create', res='faqs', page=page, next=back) }}">{{ icon('plus') }} Add FAQ</a>
+  </div>
+  {% if faqs %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <tbody>
+        {% for f in faqs %}
+        <tr style="{{ 'opacity: .6;' if not f.is_active }}">
+          <td><strong>{{ f.question }}</strong><div class="text-muted" style="font-size: 12.5px; max-width: 640px;">{{ f.answer | truncate(160) }}</div></td>
+          <td>{{ status(f) }}</td>
+          <td class="cell-actions">{{ row_actions('faqs', f, back, can_delete, label=f.question) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card__body text-muted">No FAQs on this page.</div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,40 @@
+{% extends "hr/form.html" %}
+
+{% block after_form %}
+<section class="card" style="margin-top: 14px;">
+  <div class="card__body hr-salary-total">
+    <div><span class="text-muted">Gross / month</span><strong class="text-mono" id="sGross">—</strong></div>
+    <div><span class="text-muted">Deductions</span><strong class="text-mono" id="sDed">—</strong></div>
+    <div><span class="text-muted">Net / month</span><strong class="text-mono" id="sNet">—</strong></div>
+    <div><span class="text-muted">CTC / year</span><strong class="text-mono" id="sCtc">—</strong></div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var earn = ["basic", "hra", "conveyance", "special_allowance", "other_allowance"];
+    var ded = ["pf", "esi", "professional_tax", "tds", "other_deduction"];
+    var fmt = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+    function sum(ids) {
+      return ids.reduce(function (t, id) {
+        var el = document.getElementById(id);
+        return t + (el ? parseFloat(el.value) || 0 : 0);
+      }, 0);
+    }
+    function update() {
+      var g = sum(earn), d = sum(ded);
+      document.getElementById("sGross").textContent = fmt.format(g);
+      document.getElementById("sDed").textContent = fmt.format(d);
+      document.getElementById("sNet").textContent = fmt.format(g - d);
+      document.getElementById("sCtc").textContent = fmt.format(g * 12);
+    }
+    earn.concat(ded).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener("input", update);
+    });
+    update();
+  })();
+</script>
+{% endblock %}

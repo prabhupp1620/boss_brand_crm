@@ -20,6 +20,7 @@ def create_app(config_class=Config):
 
     from .blueprints.auth import auth_bp
     from .blueprints.branding import branding_bp
+    from .blueprints.hero_slides import hero_slides_bp
     from .blueprints.clients import clients_bp
     from .blueprints.collections import collections_bp
     from .blueprints.colours import colours_bp
@@ -42,10 +43,29 @@ def create_app(config_class=Config):
     app.register_blueprint(sizes_bp)
     app.register_blueprint(leads_bp)
     app.register_blueprint(branding_bp)
+    app.register_blueprint(hero_slides_bp)
     app.register_blueprint(contacts_bp)
     app.register_blueprint(contact_topics_bp)
     app.register_blueprint(clients_bp)
 
+    from .hr import register_hr
+
+    register_hr(app)
+
+    from .calling import register_calling
+
+    register_calling(app)
+
+    from .sales import register_sales
+
+    register_sales(app)
+
+    from .erp import register_erp
+
+    register_erp(app)
+    from .cms import register_cms
+
+    register_cms(app)
     register_cli(app)
 
     @app.route("/uploads/<subdir>/<filename>")

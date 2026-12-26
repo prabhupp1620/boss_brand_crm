@@ -1,0 +1,67 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import empty_state %}
+
+{% block title %}Attendance · {{ month_label }}{% endblock %}
+{% block page_title %}Attendance report{% endblock %}
+{% block page_subtitle %}{{ month_label }}{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--primary btn--sm" href="{{ url_for('hr_attendance.register') }}">{{ icon('calendar-check') }} Mark today</a>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  <form class="toolbar" method="get">
+    <input type="month" name="month" value="{{ month }}" class="input" data-autosubmit style="width: auto;">
+    <select name="department" class="select" data-autosubmit style="width: auto; min-width: 160px;">
+      <option value="">All departments</option>
+      {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if department == d.id }}>{{ d.name }}</option>{% endfor %}
+    </select>
+    <div class="hr-legend">
+      {% for s, c in codes.items() %}<span><b class="hr-day hr-day--{{ tones[s] }}">{{ c }}</b> {{ label(s) if s != 'wfh' else 'WFH' }}</span>{% endfor %}
+    </div>
+  </form>
+
+  {% if rows %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table hr-grid">
+      <thead>
+        <tr>
+          <th class="hr-grid__name">Employee</th>
+          {% for d in days %}
+          <th class="{{ 'is-off' if d.weekday() in offs or d in hols }}" title="{{ hols.get(d, d.strftime('%A')) }}">
+            {{ d.day }}<div>{{ d.strftime('%a')[:2] }}</div>
+          </th>
+          {% endfor %}
+          <th title="Present + WFH">P</th><th title="Half days">H</th><th title="Absent">A</th><th title="On leave">L</th><th title="Working days not marked">?</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for r in rows %}
+        <tr>
+          <td class="hr-grid__name"><a href="{{ url_for('hr_employees.view', emp_id=r.emp.id) }}">{{ r.emp.full_name }}</a></td>
+          {% for s, derived in r.cells %}
+            {% set d = days[loop.index0] %}
+            <td class="{{ 'is-off' if d.weekday() in offs or d in hols }}">
+              <a href="{{ url_for('hr_attendance.register', date=d.isoformat()) }}" class="hr-day-link">
+                {% if s %}<b class="hr-day hr-day--{{ tones[s] }} {{ 'is-derived' if derived }}" title="{{ label(s) }}{{ ' (approved leave, not marked)' if derived }}">{{ codes[s] }}</b>{% endif %}
+              </a>
+            </td>
+          {% endfor %}
+          <td class="text-mono"><strong>{{ r.totals['present'] + r.totals['wfh'] }}</strong></td>
+          <td class="text-mono">{{ r.totals['half-day'] }}</td>
+          <td class="text-mono">{{ r.totals['absent'] }}</td>
+          <td class="text-mono">{{ r.totals['on-leave'] }}</td>
+          <td class="text-mono {{ 'text-muted' if not r.unmarked }}">{{ r.unmarked }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card__foot"><span class="text-muted" style="font-size: 12.5px;">Shaded columns are weekly offs and holidays. Dashed codes come from approved leave that wasn't marked in the register. Click any day to open it.</span></div>
+  {% else %}
+    {{ empty_state('calendar', 'No employees in this period', 'Nobody was on staff in ' ~ month_label ~ '.') }}
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,74 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/pagination.html" import render as render_pagination %}
+{% from "hr/_macros.html" import status_badge, person, empty_state %}
+
+{% block title %}Employees{% endblock %}
+{% block page_title %}Employees{% endblock %}
+{% block page_subtitle %}Everyone on the team, past and present{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--primary btn--sm" href="{{ url_for('hr_employees.create') }}">{{ icon('plus') }} New employee</a>
+{% endblock %}
+
+{% block content %}
+{% set filtered = q or department or emp_type or status != 'current' %}
+<section class="card">
+  <form class="toolbar" method="get">
+    <div class="search">
+      {{ icon('search') }}
+      <input type="text" name="q" value="{{ q }}" placeholder="Search name, code, email or phone…" class="input">
+    </div>
+    <select name="department" class="select" data-autosubmit style="width: auto; min-width: 160px;">
+      <option value="">All departments</option>
+      {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if department == d.id }}>{{ d.name }}</option>{% endfor %}
+    </select>
+    <select name="status" class="select" data-autosubmit style="width: auto; min-width: 150px;">
+      <option value="current" {{ 'selected' if status == 'current' }}>Current staff</option>
+      <option value="all" {{ 'selected' if status == 'all' }}>Everyone</option>
+      {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if status == s }}>{{ 'On notice' if s == 'notice' else s | title }}</option>{% endfor %}
+    </select>
+    <select name="type" class="select" data-autosubmit style="width: auto; min-width: 140px;">
+      <option value="">All types</option>
+      {% for t in types %}<option value="{{ t }}" {{ 'selected' if emp_type == t }}>{{ t | replace('-', ' ') | title }}</option>{% endfor %}
+    </select>
+    <button class="btn btn--ghost" type="submit">{{ icon('search') }} Search</button>
+    {% if filtered %}<a class="btn btn--ghost" href="{{ url_for('hr_employees.index') }}">{{ icon('x') }} Clear</a>{% endif %}
+  </form>
+
+  {% if employees %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Employee</th><th>Department</th><th>Designation</th><th>Type</th>
+          <th>Joined</th><th>Status</th><th style="text-align: right;">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in employees %}
+        <tr>
+          <td>{{ person(e, e.employee_code ~ (' · ' ~ e.email if e.email else '')) }}</td>
+          <td class="text-muted">{{ e.department.name if e.department else '—' }}</td>
+          <td class="text-muted">{{ e.designation.title if e.designation else '—' }}</td>
+          <td class="text-muted">{{ e.type_label }}</td>
+          <td class="text-muted text-mono">{{ e.date_of_joining.strftime('%d %b %Y') }}</td>
+          <td>{{ status_badge(e.status, e.status_label) }}</td>
+          <td class="cell-actions">
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_employees.view', emp_id=e.id) }}">{{ icon('eye') }} View</a>
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_employees.edit', emp_id=e.id) }}">{{ icon('edit') }} Edit</a>
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_leaves.create', employee=e.id) }}" title="Record leave">{{ icon('umbrella') }}</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ render_pagination(pagination, 'hr_employees.index', noun='employee', q=q, department=department or None, status=status, type=emp_type or None) }}
+  {% elif filtered %}
+    {{ empty_state('search', 'No employees match your filters', 'Try a different search or clear the filters.') }}
+  {% else %}
+    {{ empty_state('users', 'No employees yet', 'Add your first team member to start tracking leave, attendance and payroll.', url_for('hr_employees.create'), 'Add employee') }}
+  {% endif %}
+</section>
+{% endblock %}

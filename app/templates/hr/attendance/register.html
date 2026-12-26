@@ -1,0 +1,84 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import person, empty_state %}
+
+{% block title %}Attendance {{ day.strftime('%d %b %Y') }}{% endblock %}
+{% block page_title %}Attendance{% endblock %}
+{% block page_subtitle %}Daily register · {{ day.strftime('%A, %d %B %Y') }}{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_attendance.report', month=day.strftime('%Y-%m')) }}">{{ icon('calendar') }} Monthly report</a>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  <form class="toolbar" method="get">
+    <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_attendance.register', date=prev_day.isoformat(), department=department or None) }}" title="Previous day">{{ icon('chevron-left') }}</a>
+    <input type="date" name="date" value="{{ day.isoformat() }}" class="input" data-autosubmit style="width: auto;">
+    <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_attendance.register', date=next_day.isoformat(), department=department or None) }}" title="Next day">{{ icon('chevron-right') }}</a>
+    {% if day != today %}<a class="btn btn--ghost btn--sm" href="{{ url_for('hr_attendance.register', department=department or None) }}">Today</a>{% endif %}
+    <select name="department" class="select" data-autosubmit style="width: auto; min-width: 160px;">
+      <option value="">All departments</option>
+      {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if department == d.id }}>{{ d.name }}</option>{% endfor %}
+    </select>
+    <span class="text-muted" style="margin-left: auto; font-size: 13px;">
+      {{ marked }} of {{ rows | length }} marked
+      {% if holiday %}· <span class="badge badge--info">{{ holiday }}</span>{% elif weekly_off %}· <span class="badge badge--neutral">Weekly off</span>{% endif %}
+    </span>
+  </form>
+
+  {% if rows %}
+  <form method="post" id="registerForm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="date" value="{{ day.isoformat() }}">
+    <input type="hidden" name="department" value="{{ department or '' }}">
+    <div class="card__body card__body--flush table-wrap">
+      <table class="table">
+        <thead><tr><th>Employee</th><th>Status</th><th>Check in</th><th>Check out</th><th>Note</th></tr></thead>
+        <tbody>
+        {% for r in rows %}
+          {% set e = r.emp %}
+          <tr>
+            <td>
+              {{ person(e, e.department.name if e.department else e.employee_code) }}
+              {% if r.leave %}<div style="margin-top: 4px;"><span class="badge badge--info">{{ r.leave.leave_type.code }} {{ 'half day' if r.leave.half_day else 'leave' }} approved</span></div>{% endif %}
+            </td>
+            <td>
+              <select name="status_{{ e.id }}" class="select hr-status {{ 'is-suggested' if r.status and not r.mark }}" style="min-width: 140px;">
+                <option value="">— Not marked —</option>
+                {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if r.status == s }}>{{ label(s) if s != 'wfh' else 'Work from home' }}</option>{% endfor %}
+              </select>
+            </td>
+            <td><input type="time" name="in_{{ e.id }}" value="{{ r.mark.check_in.strftime('%H:%M') if r.mark and r.mark.check_in else '' }}" class="input" style="width: 120px;"></td>
+            <td><input type="time" name="out_{{ e.id }}" value="{{ r.mark.check_out.strftime('%H:%M') if r.mark and r.mark.check_out else '' }}" class="input" style="width: 120px;"></td>
+            <td><input type="text" name="note_{{ e.id }}" value="{{ r.mark.note if r.mark and r.mark.note else '' }}" class="input" maxlength="255" placeholder="Optional" style="min-width: 160px;"></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="card__foot">
+      <button type="button" class="btn btn--ghost btn--sm" id="markAllPresent">{{ icon('user-check') }} Mark unmarked as present</button>
+      <span class="text-muted" style="font-size: 12.5px;">Highlighted rows are suggestions from approved leave, holidays or weekly offs — saved when you click Save.</span>
+      <div style="margin-left: auto;"><button class="btn btn--primary" type="submit">{{ icon('check') }} Save attendance</button></div>
+    </div>
+  </form>
+  {% else %}
+    {{ empty_state('users', 'No one to mark', 'No employees were on staff on this date' ~ (' in this department' if department else '') ~ '.', url_for('hr_employees.create'), 'Add employee') }}
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var btn = document.getElementById("markAllPresent");
+    if (!btn) return;
+    btn.addEventListener("click", function () {
+      document.querySelectorAll("#registerForm select.hr-status").forEach(function (sel) {
+        if (!sel.value) { sel.value = "present"; sel.classList.add("is-suggested"); }
+      });
+    });
+  })();
+</script>
+{% endblock %}

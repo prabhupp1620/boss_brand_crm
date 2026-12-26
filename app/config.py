@@ -10,6 +10,9 @@ load_dotenv(os.path.join(BASE_DIR, ".env"))
 class Config:
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-key")
 
+    # Public website, for "view on site" links from Website content screens.
+    WEBSITE_URL = os.getenv("WEBSITE_URL", "https://bossbrand.in").rstrip("/")
+
     DB_HOST = os.getenv("DB_HOST", "localhost")
     DB_PORT = os.getenv("DB_PORT", "3306")
     DB_NAME = os.getenv("DB_NAME", "boss_brand")
@@ -21,9 +24,26 @@ class Config:
         f"@{DB_HOST}:{DB_PORT}/{DB_NAME}?charset=utf8mb4"
     )
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+
+    # Pools are small on purpose: every Cloud Run instance opens its own, and
+    # db-f1-micro allows only ~25 connections in total. Raise these together
+    # with the instance size, not before.
+    DB_POOL_SIZE = int(os.getenv("DB_POOL_SIZE", "2"))
+    DB_MAX_OVERFLOW = int(os.getenv("DB_MAX_OVERFLOW", "1"))
+
+    # Cloud SQL with sslMode=ENCRYPTED_ONLY sets require_secure_transport=ON,
+    # and PyMySQL does not negotiate TLS unless it is handed an ssl argument.
+    # Set DB_SSL=false against a local MySQL that speaks plaintext.
+    DB_SSL = os.getenv("DB_SSL", "false").lower() in ("1", "true", "yes")
+
     SQLALCHEMY_ENGINE_OPTIONS = {
         "pool_pre_ping": True,   # drop stale connections instead of erroring
         "pool_recycle": 280,     # under MySQL's default wait_timeout
+        "pool_size": DB_POOL_SIZE,
+        "max_overflow": DB_MAX_OVERFLOW,
+        # The private VPC address has no hostname to verify and no public CA
+        # chain, so the transport is encrypted without certificate checks.
+        "connect_args": ({"ssl": {"check_hostname": False}} if DB_SSL else {}),
     }
 
     SESSION_COOKIE_HTTPONLY = True

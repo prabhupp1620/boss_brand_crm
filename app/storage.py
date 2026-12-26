@@ -17,14 +17,32 @@ class LocalStorage:
         file_storage.save(os.path.join(folder, filename))
         return f"/uploads/{subdir}/{filename}"
 
+    def start_upload(self, subdir: str, filename: str, content_type: str, size: int, origin: str):
+        """No bucket to hand the browser to: it PUTs the file back to this app
+        (hero_slides.local_video_put), which calls write_stream()."""
+        return None, f"/uploads/{subdir}/{filename}"
+
+    def write_stream(self, subdir: str, filename: str, stream) -> None:
+        folder = os.path.join(current_app.config["UPLOAD_FOLDER"], subdir)
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, filename), "wb") as fh:
+            while chunk := stream.read(1024 * 1024):
+                fh.write(chunk)
+
+    def _path(self, url: str) -> str:
+        subdir, _, filename = url.split("/uploads/", 1)[-1].rpartition("/")
+        return os.path.join(current_app.config["UPLOAD_FOLDER"], subdir, filename)
+
+    def exists(self, url: str) -> bool:
+        return self.owns(url) and os.path.isfile(self._path(url))
+
     def owns(self, url: str) -> bool:
         return bool(url) and url.startswith("/uploads/")
 
     def delete(self, url: str) -> None:
         if not self.owns(url):
             return
-        subdir, _, filename = url.split("/uploads/", 1)[-1].rpartition("/")
-        path = os.path.join(current_app.config["UPLOAD_FOLDER"], subdir, filename)
+        path = self._path(url)
         try:
             os.remove(path)
         except OSError:
@@ -74,6 +92,12 @@ class S3Storage:
             },
         )
         return f"{self._base_url()}/{key}"
+
+    def start_upload(self, subdir: str, filename: str, content_type: str, size: int, origin: str):
+        raise ValueError("Direct video upload needs the GCS or local backend.")
+
+    def exists(self, url: str) -> bool:
+        return self.owns(url)
 
     def owns(self, url: str) -> bool:
         return bool(url) and url.startswith(self._base_url() + "/")
@@ -127,6 +151,23 @@ class GCSStorage:
             content_type=file_storage.mimetype or "application/octet-stream",
         )
         return f"/{key}"
+
+    def start_upload(self, subdir: str, filename: str, content_type: str, size: int, origin: str):
+        """Open a resumable upload session the browser can PUT the file to.
+
+        Large files (banner films) cannot come through the app: Cloud Run caps
+        a request body at 32 MB. The session URL is a one-object, one-size,
+        time-limited grant, and passing `origin` makes GCS answer the
+        browser's CORS preflight for it - so the bucket needs no CORS config.
+        """
+        key = f"uploads/{subdir}/{filename}"
+        url = self._bucket().blob(key).create_resumable_upload_session(
+            content_type=content_type, size=size, origin=origin
+        )
+        return url, f"/{key}"
+
+    def exists(self, url: str) -> bool:
+        return self.owns(url) and self._bucket().blob(url.lstrip("/")).exists()
 
     def owns(self, url: str) -> bool:
         return bool(url) and url.startswith("/uploads/")

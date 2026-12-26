@@ -37,6 +37,58 @@
     if (e.key === "Escape") closeSidebar();
   });
 
+  // ---- sidebar: main menus open their submenu, one at a time ---------------
+  var groups = document.querySelectorAll("[data-nav-group]");
+  groups.forEach(function (group) {
+    var btn = group.querySelector(".nav-main");
+    if (!btn) return;
+    btn.addEventListener("click", function () {
+      var opening = !group.classList.contains("is-open");
+      groups.forEach(function (g) {
+        var open = g === group ? opening : false;
+        g.classList.toggle("is-open", open);
+        var b = g.querySelector(".nav-main");
+        if (b) b.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+      if (opening) {
+        // Bring the opened submenu into view once it has expanded.
+        setTimeout(function () {
+          var nav = group.closest(".sidebar__nav");
+          if (!nav) return;
+          var n = nav.getBoundingClientRect(), r = group.getBoundingClientRect();
+          if (r.bottom > n.bottom) nav.scrollTop += Math.min(r.bottom - n.bottom + 8, r.top - n.top);
+        }, 240);
+      }
+    });
+  });
+
+  // ---- sidebar keeps its scroll position across page loads ----------------
+  // Restore where the menu was scrolled to, then make sure the selected item is
+  // on screen (e.g. arriving from a link elsewhere on the page).
+  var nav = document.querySelector(".sidebar__nav");
+  if (nav) {
+    var NAV_KEY = "bb-nav-scroll";
+    try {
+      var saved = sessionStorage.getItem(NAV_KEY);
+      if (saved !== null) nav.scrollTop = parseInt(saved, 10) || 0;
+    } catch (e) { /* storage blocked: fall through to centring the active item */ }
+
+    var active = nav.querySelector(".nav-link.is-active");
+    if (active) {
+      var navBox = nav.getBoundingClientRect();
+      var box = active.getBoundingClientRect();
+      if (box.top < navBox.top + 8 || box.bottom > navBox.bottom - 8) {
+        nav.scrollTop += box.top - navBox.top - (nav.clientHeight - box.height) / 2;
+      }
+    }
+
+    var saveNav = function () {
+      try { sessionStorage.setItem(NAV_KEY, String(nav.scrollTop)); } catch (e) { /* ignore */ }
+    };
+    nav.addEventListener("click", saveNav);
+    window.addEventListener("pagehide", saveNav);
+  }
+
   // ---- flash messages: dismiss + auto-hide --------------------------------
   document.querySelectorAll(".flash").forEach(function (el) {
     var close = el.querySelector(".flash__close");

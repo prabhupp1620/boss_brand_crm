@@ -1,0 +1,67 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import row, field, post_button %}
+{% from "erp/_macros.html" import bill_badge %}
+
+{% block title %}Bill {{ bill.bill_no }}{% endblock %}
+{% block page_title %}Bill {{ bill.bill_no }}{% endblock %}
+{% block page_subtitle %}{{ bill.supplier.name }} · {{ bill.bill_date.strftime('%d %b %Y') }}{% endblock %}
+
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('erp_bills.index') }}">Supplier bills</a>{{ icon('chevron-right') }}<span>{{ bill.bill_no }}</span></div>
+
+<div class="stat-grid">
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Bill total</div><div class="stat__value text-mono" style="font-size: 22px;">{{ bill.total | inr }}</div>
+    <div class="stat__delta">taxable {{ bill.taxable | inr }} · GST {{ bill.tax | inr }}</div></div>
+    <div class="stat__icon stat__icon--indigo">{{ icon('file-text') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Paid</div><div class="stat__value text-mono" style="font-size: 22px;">{{ bill.paid | inr }}</div>
+    <div class="stat__delta">{{ bill_badge(bill) }}</div></div>
+    <div class="stat__icon stat__icon--emerald">{{ icon('wallet') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Balance</div><div class="stat__value text-mono {{ 'text-danger' if bill.is_overdue }}" style="font-size: 22px;">{{ bill.balance | inr }}</div>
+    <div class="stat__delta">due {{ bill.due_date.strftime('%d %b %Y') if bill.due_date else '—' }}</div></div>
+    <div class="stat__icon stat__icon--rose">{{ icon('alert') }}</div></div></div>
+</div>
+
+<div class="grid-2" style="margin-top: 18px;">
+  <section class="card">
+    <div class="card__head"><div><h2>Payments</h2></div></div>
+    <div class="card__body">
+      {% for p in bill.payments %}
+      <div class="hr-list-row hr-list-row--split">
+        <div><strong class="text-mono">{{ p.amount | inr }}</strong> <span class="text-muted">· {{ p.paid_on.strftime('%d %b %Y') }} · {{ p.mode_label }}{% if p.reference %} · {{ p.reference }}{% endif %}</span>
+          {% if p.note %}<div class="text-muted" style="font-size: 12.5px;">{{ p.note }}</div>{% endif %}</div>
+        {% if erp_access.manage %}{{ post_button(url_for('erp_bills.delete_payment', bid=bill.id, pid=p.id), '', 'trash', cls='btn--danger', confirm='Delete this payment?') }}{% endif %}
+      </div>
+      {% else %}<p class="text-muted">No payments yet.</p>{% endfor %}
+      {% if erp_access.manage and bill.balance > 0 %}
+      <form method="post" action="{{ url_for('erp_bills.add_payment', bid=bill.id) }}" class="so-payform" novalidate>
+        {{ pform.hidden_tag() }}
+        {{ field(pform.paid_on) }}{{ field(pform.amount) }}{{ field(pform.mode) }}{{ field(pform.reference) }}
+        <div class="field field--full">{{ pform.note.label }}{{ pform.note(class="input") }}</div>
+        <div><button class="btn btn--primary btn--sm" type="submit">{{ icon('plus') }} Record payment</button></div>
+      </form>
+      {% if bill.supplier.bank_account %}<p class="text-muted" style="font-size: 12.5px; margin-top: 10px;">Pay to {{ bill.supplier.bank_name or '' }} · A/c {{ bill.supplier.bank_account }} · IFSC {{ bill.supplier.bank_ifsc or '—' }}</p>{% endif %}
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card__head"><div><h2>Details</h2></div></div>
+    <div class="card__body">
+      <div class="hr-row"><div class="text-muted">Supplier</div><div><a href="{{ url_for('erp_suppliers.view', sid=bill.supplier.id) }}">{{ bill.supplier.name }}</a></div></div>
+      {{ row('Supplier GSTIN', bill.supplier.gstin, mono=True) }}
+      {% if bill.po %}<div class="hr-row"><div class="text-muted">Purchase order</div><div><a href="{{ url_for('erp_pos.view', po_id=bill.po.id) }}">{{ bill.po.number }}</a></div></div>{% endif %}
+      {% if bill.receipt %}<div class="hr-row"><div class="text-muted">Goods receipt</div><div><a href="{{ url_for('erp_receipts.view', rid=bill.receipt.id) }}">{{ bill.receipt.number }}</a></div></div>{% endif %}
+      {{ row('Taxable value', bill.taxable | inr) }}{{ row('GST', bill.tax | inr) }}
+      {{ row('Freight / other', bill.other_charges | inr if bill.other_charges > 0 else none) }}
+      {{ row('Notes', bill.notes) }}
+    </div>
+    {% if erp_access.manage and not bill.payments %}
+    <div class="card__foot"><div style="margin-left: auto;">{{ post_button(url_for('erp_bills.delete', bid=bill.id), 'Delete bill', 'trash', cls='btn--danger', confirm='Delete bill ' ~ bill.bill_no ~ '?') }}</div></div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

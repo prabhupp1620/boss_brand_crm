@@ -1,0 +1,46 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import empty_state, post_button %}
+
+{% block title %}Departments{% endblock %}
+{% block page_title %}Departments{% endblock %}
+{% block page_subtitle %}How the team is organised{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--primary btn--sm" href="{{ url_for('hr_departments.create') }}">{{ icon('plus') }} New department</a>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  <form class="toolbar" method="get">
+    <div class="search">{{ icon('search') }}<input type="text" name="q" value="{{ q }}" placeholder="Search departments…" class="input"></div>
+    <button class="btn btn--ghost" type="submit">{{ icon('search') }} Search</button>
+    {% if q %}<a class="btn btn--ghost" href="{{ url_for('hr_departments.index') }}">{{ icon('x') }} Clear</a>{% endif %}
+  </form>
+  {% if departments %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th>Department</th><th>Head</th><th>Employees</th><th>Status</th><th style="text-align: right;">Actions</th></tr></thead>
+      <tbody>
+      {% for d in departments %}
+        <tr>
+          <td><strong>{{ d.name }}</strong>{% if d.code %} <span class="text-mono text-muted">{{ d.code }}</span>{% endif %}
+            {% if d.description %}<div class="text-muted" style="font-size: 12.5px;">{{ d.description }}</div>{% endif %}</td>
+          <td>{% if d.head %}<a href="{{ url_for('hr_employees.view', emp_id=d.head.id) }}">{{ d.head.full_name }}</a>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+          <td class="text-mono"><a href="{{ url_for('hr_employees.index', department=d.id) }}">{{ counts.get(d.id, 0) }}</a></td>
+          <td>{% if d.is_active %}<span class="badge badge--success">Active</span>{% else %}<span class="badge badge--neutral">Inactive</span>{% endif %}</td>
+          <td class="cell-actions">
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_departments.edit', dept_id=d.id) }}">{{ icon('edit') }} Edit</a>
+            {{ post_button(url_for('hr_departments.delete', dept_id=d.id), '', 'trash', 'btn--danger',
+                           'Delete “' ~ d.name ~ '”? Its ' ~ counts.get(d.id, 0) ~ ' employee(s) will be left without a department.') }}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    {{ empty_state('network', 'No departments yet', 'Create departments like Sales, Production or Accounts to group employees.', url_for('hr_departments.create'), 'Add department') }}
+  {% endif %}
+</section>
+{% endblock %}

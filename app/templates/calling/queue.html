@@ -1,0 +1,79 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import empty_state, post_button %}
+{% from "calling/_macros.html" import stage_badge, customer_cell, ago %}
+
+{% block title %}Call queue{% endblock %}
+{% block page_title %}{{ 'My call queue' if own else rm.name ~ "'s call queue" }}{% endblock %}
+{% block page_subtitle %}Who to call next: callbacks due, new customers, retries{% endblock %}
+
+{% block topbar_actions %}
+  {% if rms %}
+  <form method="get">
+    <select name="rm" class="select" data-autosubmit style="width: auto; min-width: 160px;">
+      {% for u in rms %}<option value="{{ u.id }}" {{ 'selected' if rm.id == u.id }}>{{ u.name }}{{ ' (me)' if u.id == current_user.id }}</option>{% endfor %}
+    </select>
+  </form>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+{% if own %}
+<section class="card cc-next">
+  {% if busy %}
+    <div>{{ icon('phone-call') }} <strong>You're on a call</strong> with {{ busy.customer.name if busy.customer else (busy.customer_number | phone) }}.</div>
+    <a class="btn btn--primary" href="{{ url_for('calling_calls.view', call_id=busy.id) }}">Back to the call</a>
+  {% elif not agent or not agent.is_active %}
+    <div>{{ icon('alert') }} <strong>You can't make calls yet.</strong> {% if call_access.settings %}<a href="{{ url_for('calling_settings.new_agent', user=current_user.id) }}">Set up your calling profile</a>.{% else %}Ask an admin to add your phone under Calling → Numbers &amp; agents.{% endif %}</div>
+  {% elif items %}
+    <div>
+      <div class="text-muted" style="font-size: 12.5px;">Next up · {{ items[0].reason }}</div>
+      <strong style="font-size: 16px;">{{ items[0].customer.name }}</strong>{% if items[0].customer.company %} <span class="text-muted">· {{ items[0].customer.company }}</span>{% endif %}
+    </div>
+    <form method="post" action="{{ url_for('calling_queue.call_next') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn--primary btn--lg" type="submit">{{ icon('phone') }} Call next</button>
+    </form>
+  {% else %}
+    <div>{{ icon('check-circle') }} <strong>All caught up.</strong> <a href="{{ url_for('calling_customers.board') }}">Claim new customers</a> to keep going.</div>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="card" style="margin-top: 18px;">
+  <div class="card__head"><div><h2>Queue</h2><p>{{ items | length }} customer{{ '' if items | length == 1 else 's' }} · most urgent first</p></div></div>
+  {% if items %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th style="width: 36px;">#</th><th>Customer</th><th>Why</th><th>Stage</th><th>Last call</th><th style="text-align: right;">Actions</th></tr></thead>
+      <tbody>
+      {% for it in items %}
+        {% set c = it.customer %}
+        <tr>
+          <td class="text-mono text-muted">{{ loop.index }}</td>
+          <td>{{ customer_cell(c) }}</td>
+          <td><span class="badge badge--{{ it.tone }}">{{ it.reason }}</span>
+            {% if it.followup and it.followup.note %}<div class="text-muted" style="font-size: 12px; margin-top: 3px;">{{ it.followup.note }}</div>{% endif %}</td>
+          <td>{{ stage_badge(c.stage) }}</td>
+          <td>{{ ago(c.last_call_at, now) if c.last_call_at else 'Never' }}</td>
+          <td class="cell-actions">
+            {% if it.followup %}{{ post_button(url_for('calling_followups.snooze', fid=it.followup.id), 'Snooze 1h', 'clock', next=request.full_path) }}{% endif %}
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('calling_customers.view', customer_id=c.id) }}">{{ icon('eye') }}</a>
+            {% if own %}
+            <form method="post" action="{{ url_for('calling_customers.call', customer_id=c.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn--primary btn--sm" type="submit" {{ 'disabled' if busy or not agent }}>{{ icon('phone') }} Call</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    {{ empty_state('check-circle', 'Queue is empty', 'No callbacks due, nobody new waiting and no retries pending.', url_for('calling_customers.board'), 'Claim customers') }}
+  {% endif %}
+  <div class="card__foot"><span class="text-muted" style="font-size: 12.5px;">Order: overdue callbacks → new enquiries &amp; never-called customers → callbacks later today → retries of unanswered calls (after {{ retry.gap }}, up to {{ retry.max }} tries).</span></div>
+</section>
+{% endblock %}

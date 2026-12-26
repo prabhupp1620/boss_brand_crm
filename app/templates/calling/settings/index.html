@@ -1,0 +1,118 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import post_button %}
+
+{% block title %}Numbers & agents{% endblock %}
+{% block page_title %}Numbers &amp; agents{% endblock %}
+{% block page_subtitle %}Doocti connection, caller ID numbers and who can call{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="card__head">
+    <div><h2>Telephony provider</h2><p>Set in <code>.env</code> — see docs/DOOCTI_SETUP.md</p></div>
+    <div class="card__actions">
+      {% if s.provider == 'doocti' and configured %}<span class="badge badge--success">Doocti · live</span>
+      {% elif s.provider == 'doocti' %}<span class="badge badge--danger">Doocti · DOOCTI_C2C_URL missing</span>
+      {% else %}<span class="badge badge--warning">Simulator — no real calls</span>{% endif %}
+    </div>
+  </div>
+  <div class="card__body">
+    <div class="hr-row"><div class="text-muted">Mode</div><div><code>CALL_PROVIDER={{ s.provider }}</code></div></div>
+    <div class="hr-row"><div class="text-muted">Click-to-call URL</div><div class="text-mono">{{ s.c2c_url or '— not set —' }}</div></div>
+    <div class="hr-row"><div class="text-muted">Request</div><div><code>{{ s.method }} · {{ s.body_format }}</code> · <code>{{ s.params | tojson }}</code></div></div>
+    <div class="hr-row"><div class="text-muted">API token</div><div>{{ 'Set (' ~ s.auth_header ~ ': ' ~ s.auth_prefix ~ '•••)' if s.token else '— not set —' }}</div></div>
+    <div class="hr-row"><div class="text-muted">Number format sent</div><div><code>DOOCTI_NUMBER_FORMAT={{ s.number_format }}</code></div></div>
+    <div class="hr-row"><div class="text-muted">Webhook URL for Doocti</div><div>
+      <code class="cc-copy" data-copy>{{ webhook }}</code>
+      {% if not s.webhook_token %}<div class="text-danger" style="font-size: 12.5px;">Set DOOCTI_WEBHOOK_TOKEN first — webhooks are refused without it.</div>{% endif %}
+      {% if webhook.startswith('http://127.') or webhook.startswith('http://localhost') %}<div class="text-muted" style="font-size: 12.5px;">This is a local address. Doocti needs your public https:// CRM address (or a tunnel while testing).</div>{% endif %}
+    </div></div>
+    <div class="hr-row"><div class="text-muted">Retries</div><div>Up to {{ s.max_attempts }} attempts, {{ s.retry_gap_minutes }} min apart (<code>CALL_MAX_ATTEMPTS</code>, <code>CALL_RETRY_GAP_MINUTES</code>)</div></div>
+  </div>
+  <div class="card__foot">
+    <span class="text-muted" style="font-size: 12.5px;">New website leads and enquiries are imported automatically whenever the claim board or dashboard opens.</span>
+    <div style="margin-left: auto;">{{ post_button(url_for('calling_settings.sync'), 'Import now', 'refresh') }}</div>
+  </div>
+</section>
+
+<div class="grid-2" style="margin-top: 18px; grid-template-columns: 1fr 1fr;">
+  <section class="card">
+    <div class="card__head">
+      <div><h2>Caller ID numbers</h2><p>The number customers see (rented from Doocti)</p></div>
+      <div class="card__actions"><a class="btn btn--primary btn--sm" href="{{ url_for('calling_settings.new_number') }}">{{ icon('plus') }} Add</a></div>
+    </div>
+    <div class="card__body">
+      {% for n in numbers %}
+      <div class="hr-list-row hr-list-row--split">
+        <div>
+          <strong>{{ n.label }}</strong> {% if n.is_default %}<span class="badge badge--info">Default</span>{% endif %}{% if not n.is_active %}<span class="badge badge--neutral">Inactive</span>{% endif %}
+          <div class="text-mono text-muted" style="font-size: 12.5px;">{{ n.display }}{% if n.provider_ref %} · id {{ n.provider_ref }}{% endif %}</div>
+        </div>
+        <div style="display: flex; gap: 4px;">
+          <a class="btn btn--ghost btn--sm" href="{{ url_for('calling_settings.edit_number', nid=n.id) }}">{{ icon('edit') }}</a>
+          {{ post_button(url_for('calling_settings.delete_number', nid=n.id), '', 'trash', cls='btn--danger', confirm='Remove ' ~ n.display ~ '?') }}
+        </div>
+      </div>
+      {% else %}
+        <p class="text-muted">No caller IDs yet. Add the DID / virtual number Doocti gave you. Without one, Doocti uses its account default.</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card__head">
+      <div><h2>Calling agents (RMs)</h2><p>Who can press Call, and the phone that rings first</p></div>
+      <div class="card__actions"><a class="btn btn--primary btn--sm" href="{{ url_for('calling_settings.new_agent') }}">{{ icon('plus') }} Add</a></div>
+    </div>
+    <div class="card__body">
+      {% for a in agents %}
+      <div class="hr-list-row hr-list-row--split">
+        <div class="cell-user" style="display: flex; gap: 10px; align-items: center;">
+          <div class="avatar avatar--sm">{{ a.user.initials }}</div>
+          <div>
+            <strong>{{ a.user.name }}</strong> {% if not a.is_active %}<span class="badge badge--neutral">Off</span>{% endif %}
+            <div class="text-mono text-muted" style="font-size: 12.5px;">rings {{ (a.agent_number | phone) }}{% if a.provider_agent_id %} · id {{ a.provider_agent_id }}{% endif %} · shows {{ a.cli.display if a.cli else 'default' }}</div>
+          </div>
+        </div>
+        <div style="display: flex; gap: 4px;">
+          <a class="btn btn--ghost btn--sm" href="{{ url_for('calling_settings.edit_agent', aid=a.id) }}">{{ icon('edit') }}</a>
+          {{ post_button(url_for('calling_settings.delete_agent', aid=a.id), '', 'trash', cls='btn--danger', confirm='Stop ' ~ a.user.name ~ ' from making calls?') }}
+        </div>
+      </div>
+      {% else %}
+        <p class="text-muted">Nobody can call yet. Add each RM with the mobile number registered as an agent in Doocti.</p>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<section class="card" style="margin-top: 18px;">
+  <div class="card__head">
+    <div><h2>Latest webhook events</h2><p>Raw messages from Doocti — use these to check field names while setting up</p></div>
+    <div class="card__actions"><a class="btn btn--ghost btn--sm" href="{{ url_for('calling_settings.events') }}">View all</a></div>
+  </div>
+  <div class="card__body">
+    {% for e in events %}
+    <details class="cc-event">
+      <summary><span class="text-mono">{{ e.received_at.strftime('%d %b %I:%M:%S %p') }}</span> · {{ e.raw_status or '—' }} → <strong>{{ e.status or 'no status' }}</strong> · <span class="text-muted">{{ e.result }}</span></summary>
+      <pre>{{ e.payload }}</pre>
+    </details>
+    {% else %}
+      <p class="text-muted">No webhooks received yet.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll("[data-copy]").forEach(function (el) {
+  el.title = "Click to copy";
+  el.addEventListener("click", function () {
+    if (navigator.clipboard) navigator.clipboard.writeText(el.textContent.trim()).then(function () {
+      var t = el.textContent; el.textContent = "Copied ✓"; setTimeout(function () { el.textContent = t; }, 1200);
+    });
+  });
+});
+</script>
+{% endblock %}

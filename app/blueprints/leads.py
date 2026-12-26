@@ -60,6 +60,17 @@ def _apply_form(lead: QuoteRequest, form: QuoteRequestForm) -> None:
     lead.destination = form.destination.data.strip()
     lead.deadline = form.deadline.data
     lead.notes = (form.notes.data or "").strip() or None
+
+    # Blank means "the buyer did not tell us", which is None, not "". An
+    # empty string would render as a filled-in-but-empty value in the CRM
+    # and would not match the NULLs every pre-November enquiry carries.
+    lead.product_category = (form.product_category.data or "").strip() or None
+    lead.quantity = form.quantity.data
+    lead.purpose = (form.purpose.data or "").strip() or None
+    lead.state = (form.state.data or "").strip() or None
+    lead.city = (form.city.data or "").strip() or None
+    lead.language = (form.language.data or "").strip() or None
+
     lead.status = form.status.data
     lead.status_note = (form.status_note.data or "").strip() or None
     lead.assigned_to = (form.assigned_to.data or "").strip() or None

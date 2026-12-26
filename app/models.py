@@ -33,7 +33,16 @@ class User(UserMixin, db.Model):
         self.password_hash = generate_password_hash(raw_password)
 
     def check_password(self, raw_password: str) -> bool:
+        # Website customers who sign in by WhatsApp OTP have no password hash.
+        if not self.password_hash:
+            return False
         return check_password_hash(self.password_hash, raw_password)
+
+    @property
+    def is_staff(self) -> bool:
+        """True for CRM roles. The `users` table is shared with the website, so
+        it also holds customers, who must never get into the CRM."""
+        return self.role in self.ROLES
 
     # --- presentation -----------------------------------------------------
     @property
@@ -55,7 +64,10 @@ class User(UserMixin, db.Model):
 
 @login_manager.user_loader
 def load_user(user_id):
-    return db.session.get(User, int(user_id))
+    # Re-checked on every request, so a role change or deactivation also ends
+    # existing sessions and remember-me cookies.
+    user = db.session.get(User, int(user_id))
+    return user if user is not None and user.is_staff and user.is_active else None
 
 
 # =============================================================================
@@ -401,6 +413,21 @@ class QuoteRequest(db.Model):
     deadline = db.Column(db.Date)
     notes = db.Column(db.Text)
 
+    # Qualifiers added to the public quote form in Nov 2026 (client feedback
+    # item 14). All nullable: every enquiry taken before that date has them
+    # empty, and the form still accepts a submission without them, so the
+    # CRM has to render "not given" rather than assume a value.
+    #
+    # `language` is the buyer's preferred language for follow-up, not the
+    # site locale - it tells whoever picks up the lead which language to
+    # call in. It is backticked in SQL because it is a reserved word.
+    product_category = db.Column(db.String(120))
+    state = db.Column(db.String(80))
+    city = db.Column(db.String(120))
+    quantity = db.Column(db.Integer)
+    language = db.Column(db.String(40))
+    purpose = db.Column(db.String(80))
+
     status = db.Column(db.String(20), nullable=False, default="new")
     status_note = db.Column(db.String(255))
     assigned_to = db.Column(db.String(120))
@@ -597,3 +624,41 @@ class Client(db.Model):
 
     def __repr__(self) -> str:
         return f"<Client {self.slug}>"
+
+
+class HeroVideoSlide(db.Model):
+    """A film slide in the website's banner carousel.
+
+    Replaces the six `hero_slide_video_*` rows in `site_settings`, which held
+    exactly one slide and could only be edited as loose key/value pairs.
+
+    The API reads this table first and falls back to those settings keys when
+    it finds no active row, so deactivating every slide restores the old
+    banner rather than emptying it.
+    """
+
+    __tablename__ = "hero_video_slides"
+
+    id = db.Column(db.Integer, primary_key=True)
+
+    title = db.Column(db.String(160), nullable=False)
+    blurb = db.Column(db.String(400))
+    # The small chip in the corner of the frame, e.g. "Showreel · sample".
+    label = db.Column(db.String(80))
+
+    # Required: a slide with no film is not a film slide, and the website
+    # skips any row without one.
+    video_url = db.Column(db.String(512), nullable=False)
+    poster_url = db.Column(db.String(512))
+    href = db.Column(db.String(255))
+
+    sort_order = db.Column(db.SmallInteger, nullable=False, default=0)
+    is_active = db.Column(db.Boolean, nullable=False, default=True)
+
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(
+        db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow
+    )
+
+    def __repr__(self) -> str:  # pragma: no cover - debugging aid
+        return f"<HeroVideoSlide {self.id} {self.title!r}>"

@@ -1,0 +1,100 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "erp/_macros.html" import po_badge, bill_badge, signed, item_cell, stock_cell %}
+
+{% block title %}Inventory{% endblock %}
+{% block page_title %}Inventory & purchasing{% endblock %}
+{% block page_subtitle %}Stock on hand, what's on order and what you owe suppliers{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('erp_items.create') }}">{{ icon('plus') }} Item</a>
+  <a class="btn btn--primary btn--sm" href="{{ url_for('erp_pos.create') }}">{{ icon('plus') }} Purchase order</a>
+{% endblock %}
+
+{% block content %}
+<div class="stat-grid">
+  <a class="stat" href="{{ url_for('erp_stock.levels') }}"><div class="stat__top"><div>
+    <div class="stat__label">Stock value</div><div class="stat__value text-mono" style="font-size: 22px;">{{ value | inr }}</div>
+    <div class="stat__delta">{{ items }} active item{{ '' if items == 1 else 's' }} · at average cost</div></div>
+    <div class="stat__icon stat__icon--indigo">{{ icon('package') }}</div></div></a>
+  <a class="stat" href="{{ url_for('erp_items.index', show='low') }}"><div class="stat__top"><div>
+    <div class="stat__label">Low stock</div><div class="stat__value text-mono {{ 'text-danger' if low }}">{{ low | length }}</div>
+    <div class="stat__delta">at or below the reorder level · {{ reserved }} reservation{{ '' if reserved == 1 else 's' }} open</div></div>
+    <div class="stat__icon stat__icon--rose">{{ icon('alert') }}</div></div></a>
+  <a class="stat" href="{{ url_for('erp_pos.index', status='open') }}"><div class="stat__top"><div>
+    <div class="stat__label">On order</div><div class="stat__value text-mono" style="font-size: 22px;">{{ incoming | inr }}</div>
+    <div class="stat__delta">{{ open_pos | length }} open PO{{ '' if open_pos | length == 1 else 's' }}{% if late_pos %} · <span class="text-danger">{{ late_pos | length }} late</span>{% endif %}{% if drafts %} · {{ drafts }} draft{{ '' if drafts == 1 else 's' }}{% endif %}</div></div>
+    <div class="stat__icon stat__icon--amber">{{ icon('cart') }}</div></div></a>
+  <a class="stat" href="{{ url_for('erp_bills.index', status='due') }}"><div class="stat__top"><div>
+    <div class="stat__label">Payable to suppliers</div><div class="stat__value text-mono" style="font-size: 22px;">{{ pay.due | inr }}</div>
+    <div class="stat__delta">{% if pay.overdue > 0 %}<span class="text-danger">{{ pay.overdue | inr }} overdue</span>{% else %}nothing overdue{% endif %}</div></div>
+    <div class="stat__icon stat__icon--emerald">{{ icon('wallet') }}</div></div></a>
+</div>
+
+<div class="grid-2" style="margin-top: 18px;">
+  <section class="card">
+    <div class="card__head"><div><h2>Reorder now</h2><p>Free stock at or below the reorder level</p></div>
+      <a class="btn btn--ghost btn--sm" href="{{ url_for('erp_items.index', show='low') }}">All</a></div>
+    {% if low %}
+    <div class="card__body card__body--flush table-wrap"><table class="table">
+      <thead><tr><th>Item</th><th style="text-align: right;">Free</th><th style="text-align: right;">Reorder at</th><th>Supplier</th><th></th></tr></thead>
+      <tbody>{% for i in low[:8] %}<tr>
+        <td>{{ item_cell(i) }}</td>
+        <td style="text-align: right;">{{ stock_cell(i) }}</td>
+        <td class="text-mono" style="text-align: right;">{{ i.reorder_level | qty }}</td>
+        <td>{{ i.supplier.name if i.supplier else '—' }}</td>
+        <td style="text-align: right;"><a class="btn btn--ghost btn--sm" href="{{ url_for('erp_pos.create', item=i.id) }}">Order</a></td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<div class="card__body"><p class="text-muted">Nothing is low. Set reorder levels on items to get alerts here.</p></div>{% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card__head"><div><h2>Arriving</h2><p>Sent and part-received purchase orders</p></div>
+      <a class="btn btn--ghost btn--sm" href="{{ url_for('erp_receipts.index') }}">Receive</a></div>
+    {% if open_pos %}
+    <div class="card__body card__body--flush table-wrap"><table class="table">
+      <thead><tr><th>PO</th><th>Supplier</th><th>Expected</th><th>Received</th></tr></thead>
+      <tbody>{% for p in open_pos[:8] %}<tr>
+        <td><a href="{{ url_for('erp_pos.view', po_id=p.id) }}"><strong class="text-mono">{{ p.number }}</strong></a> {{ po_badge(p) }}</td>
+        <td>{{ p.supplier.name }}</td>
+        <td class="{{ 'text-danger' if p.is_late }}" style="white-space: nowrap;">{{ p.expected_date.strftime('%d %b') if p.expected_date else '—' }}</td>
+        <td><div class="bar-row" style="margin: 0;"><div class="bar-row__track"><div class="bar-row__fill" style="width: {{ p.received_pct }}%; background: var(--success);"></div></div><div class="bar-row__value">{{ p.received_pct }}%</div></div></td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<div class="card__body"><p class="text-muted">No purchase orders waiting.</p></div>{% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card__head"><div><h2>Bills to pay</h2><p>Oldest due date first</p></div>
+      <a class="btn btn--ghost btn--sm" href="{{ url_for('erp_bills.index', status='due') }}">All</a></div>
+    {% if due_bills %}
+    <div class="card__body card__body--flush table-wrap"><table class="table">
+      <thead><tr><th>Supplier</th><th>Bill</th><th>Due</th><th style="text-align: right;">Balance</th></tr></thead>
+      <tbody>{% for b in due_bills %}<tr>
+        <td>{{ b.supplier.name }}</td>
+        <td><a href="{{ url_for('erp_bills.view', bid=b.id) }}" class="text-mono">{{ b.bill_no }}</a></td>
+        <td style="white-space: nowrap;">{{ b.due_date.strftime('%d %b') if b.due_date else '—' }} {{ bill_badge(b) }}</td>
+        <td class="text-mono" style="text-align: right;">{{ b.balance | inr }}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    <div class="card__foot"><span class="text-muted" style="font-size: 12.5px;">Ageing: current {{ pay.buckets['current'] | inr0 }} · 1–30 days {{ pay.buckets['1-30'] | inr0 }} · 31–60 {{ pay.buckets['31-60'] | inr0 }} · 60+ {{ pay.buckets['60+'] | inr0 }}</span></div>
+    {% else %}<div class="card__body"><p class="text-muted">No unpaid supplier bills.</p></div>{% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card__head"><div><h2>Latest stock movements</h2></div>
+      <a class="btn btn--ghost btn--sm" href="{{ url_for('erp_stock.moves') }}">Ledger</a></div>
+    {% if moves %}
+    <div class="card__body card__body--flush table-wrap"><table class="table">
+      <tbody>{% for m in moves %}<tr>
+        <td style="white-space: nowrap;" class="text-muted">{{ m.at.strftime('%d %b, %H:%M') }}</td>
+        <td>{{ item_cell(m.item) }}</td>
+        <td>{{ m.kind_label }}<div class="text-muted" style="font-size: 12px;">{{ m.ref_label or m.note or '' }}</div></td>
+        <td style="text-align: right; white-space: nowrap;">{{ signed(m.quantity, m.item.unit) }} <span class="text-muted">· {{ m.warehouse.code }}</span></td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<div class="card__body"><p class="text-muted">No stock recorded yet. <a href="{{ url_for('erp_items.create') }}">Add an item</a> with its opening stock.</p></div>{% endif %}
+  </section>
+</div>
+{% endblock %}

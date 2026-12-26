@@ -1,0 +1,57 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "cms/_macros.html" import action_badge %}
+
+{% block title %}Change · {{ e.label }}{% endblock %}
+{% block page_title %}{{ e.label | truncate(70) }}{% endblock %}
+{% block page_subtitle %}{{ spec.label if spec else e.resource }} · {{ e.user_name or 'someone' }} · {{ e.at.strftime('%d %b %Y, %H:%M') }}{% endblock %}
+
+{% block topbar_actions %}
+  {% if exists %}<a class="btn btn--primary btn--sm" href="{{ url_for('cms.edit', res=e.resource, rid=e.record_key) }}">{{ icon('edit') }} Open entry</a>{% endif %}
+{% endblock %}
+
+{% macro show(v) -%}
+  {%- if v is none or v == '' -%}<span class="text-muted">empty</span>
+  {%- elif v is mapping or (v is iterable and v is not string) -%}<pre class="cms-pre">{{ v | tojson(indent=2) }}</pre>
+  {%- elif v is sameas true -%}Yes{%- elif v is sameas false -%}No
+  {%- else -%}<div style="white-space: pre-wrap;">{{ v }}</div>{%- endif -%}
+{%- endmacro %}
+
+{% block content %}
+<div class="crumbs">
+  <a href="{{ url_for('cms.index') }}">Website content</a>{{ icon('chevron-right') }}
+  <a href="{{ url_for('cms.history') }}">Change history</a>{{ icon('chevron-right') }}<span>#{{ e.id }}</span>
+</div>
+
+<section class="card">
+  <div class="card__head">
+    <div><h2>{{ action_badge(e.action) }} {{ e.label | truncate(80) }}</h2>
+      <p>{% if e.action == 'delete' %}The entry as it was just before it was deleted — copy anything back from here.
+        {% elif e.action == 'create' %}The entry as it was first saved.
+        {% elif e.action == 'update' %}Only the fields that changed.{% endif %}</p></div>
+    <a class="btn btn--ghost btn--sm" href="{{ url_for('cms.history', res=e.resource, key=e.record_key) }}">{{ icon('history') }} All changes to this entry</a>
+  </div>
+  <div class="card__body card__body--flush table-wrap">
+    {% if e.action == 'update' and e.changes %}
+    <table class="table">
+      <thead><tr><th style="width: 180px;">Field</th><th>Before</th><th>After</th></tr></thead>
+      <tbody>
+        {% for k, pair in e.changes.items() %}
+        <tr style="vertical-align: top;"><td><strong>{{ labels.get(k, k) }}</strong></td><td>{{ show(pair[0]) }}</td><td>{{ show(pair[1]) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% elif e.changes %}
+    <table class="table">
+      <tbody>
+        {% for k, v in e.changes.items() %}
+        <tr style="vertical-align: top;"><td style="width: 180px;"><strong>{{ labels.get(k, k) }}</strong></td><td>{{ show(v) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="card__body text-muted">No field details for this kind of change.</div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

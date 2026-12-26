@@ -1,0 +1,64 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/pagination.html" import render as render_pagination %}
+{% from "hr/_macros.html" import empty_state %}
+{% from "erp/_macros.html" import po_badge %}
+
+{% block title %}Purchase orders{% endblock %}
+{% block page_title %}Purchase orders{% endblock %}
+{% block page_subtitle %}What you've ordered from suppliers and what has arrived{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('erp_pos.export', **args) }}">{{ icon('download') }} CSV</a>
+  <a class="btn btn--primary btn--sm" href="{{ url_for('erp_pos.create') }}">{{ icon('plus') }} New PO</a>
+{% endblock %}
+
+{% block content %}
+<div class="hr-tabs">
+  <a class="{{ 'is-active' if not f.status }}" href="{{ url_for('erp_pos.index', **dict(args, status=None)) }}">All <span>{{ counts.values() | sum }}</span></a>
+  <a class="{{ 'is-active' if f.status == 'open' }}" href="{{ url_for('erp_pos.index', **dict(args, status='open')) }}">Open <span>{{ counts.get('sent', 0) + counts.get('partial', 0) }}</span></a>
+  {% for s in statuses %}
+  <a class="{{ 'is-active' if f.status == s }}" href="{{ url_for('erp_pos.index', **dict(args, status=s)) }}">{{ {'partial': 'Part received'}.get(s, s | title) }} <span>{{ counts.get(s, 0) }}</span></a>
+  {% endfor %}
+  {% if late %}<a class="{{ 'is-active' if f.status == 'late' }}" href="{{ url_for('erp_pos.index', **dict(args, status='late')) }}" style="color: var(--danger);">Late <span>{{ late }}</span></a>{% endif %}
+</div>
+
+<section class="card">
+  <form class="toolbar" method="get">
+    {% if f.status %}<input type="hidden" name="status" value="{{ f.status }}">{% endif %}
+    <div class="search">{{ icon('search') }}<input type="text" name="q" value="{{ f.q }}" placeholder="PO number or supplier…" class="input"></div>
+    <select name="supplier" class="select" data-autosubmit style="width: auto; min-width: 150px;">
+      <option value="">All suppliers</option>
+      {% for s in suppliers %}<option value="{{ s.id }}" {{ 'selected' if f.supplier == s.id }}>{{ s.name }}</option>{% endfor %}
+    </select>
+    <input type="date" name="from" value="{{ f.start or '' }}" class="input" style="width: auto;" title="From">
+    <input type="date" name="to" value="{{ f.end or '' }}" class="input" style="width: auto;" title="To">
+    <button class="btn btn--ghost" type="submit">{{ icon('search') }} Filter</button>
+    {% if args %}<a class="btn btn--ghost" href="{{ url_for('erp_pos.index') }}">{{ icon('x') }} Clear</a>{% endif %}
+  </form>
+  {% if pos %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table so-orders">
+      <thead><tr><th>PO</th><th>Supplier</th><th>Date</th><th>Expected</th><th>Status</th><th>Received</th><th style="text-align: right;">Total</th></tr></thead>
+      <tbody>
+      {% for p in pos %}
+        <tr>
+          <td><a href="{{ url_for('erp_pos.view', po_id=p.id) }}"><strong class="text-mono">{{ p.number }}</strong></a>
+            <div class="text-muted" style="font-size: 12px;">{{ p.lines | length }} line{{ '' if p.lines | length == 1 else 's' }}{% if p.sales_order %} · for {{ p.sales_order.number }}{% endif %}</div></td>
+          <td>{{ p.supplier.name }}</td>
+          <td>{{ p.order_date.strftime('%d %b %Y') }}</td>
+          <td class="{{ 'text-danger' if p.is_late }}">{{ p.expected_date.strftime('%d %b') if p.expected_date else '—' }}</td>
+          <td>{{ po_badge(p) }}</td>
+          <td style="min-width: 120px;">{% if p.status not in ('draft', 'cancelled') %}<div class="bar-row" style="margin: 0;"><div class="bar-row__track"><div class="bar-row__fill" style="width: {{ p.received_pct }}%; background: var(--success);"></div></div><div class="bar-row__value">{{ p.received_pct }}%</div></div>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+          <td class="text-mono" style="text-align: right;">{{ p.total | inr }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ render_pagination(pagination, 'erp_pos.index', 'purchase order', **args) }}
+  {% else %}
+    {{ empty_state('cart', 'No purchase orders', 'Order blanks, fabric or printing from a supplier.' if not args else 'Nothing matches these filters.', url_for('erp_pos.create'), 'New PO') }}
+  {% endif %}
+</section>
+{% endblock %}

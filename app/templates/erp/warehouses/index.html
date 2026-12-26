@@ -1,0 +1,45 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import empty_state, post_button %}
+
+{% block title %}Warehouses{% endblock %}
+{% block page_title %}Warehouses{% endblock %}
+{% block page_subtitle %}Where stock is kept — factory store, print unit, godown{% endblock %}
+
+{% block topbar_actions %}
+  {% if erp_access.manage %}<a class="btn btn--primary btn--sm" href="{{ url_for('erp_warehouses.create') }}">{{ icon('plus') }} New warehouse</a>{% endif %}
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  {% if warehouses %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th>Code</th><th>Name</th><th>Address</th><th style="text-align: right;">Items in stock</th><th style="text-align: right;">Value</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for w in warehouses %}{% set st = stats.get(w.id, (0, 0)) %}
+        <tr>
+          <td><strong class="text-mono">{{ w.code }}</strong></td>
+          <td>{{ w.name }}{% if w.is_default %} <span class="badge badge--info">Default</span>{% endif %}
+            {% if w.notes %}<div class="text-muted" style="font-size: 12px;">{{ w.notes }}</div>{% endif %}</td>
+          <td class="text-muted" style="max-width: 280px;">{{ w.address or '—' }}</td>
+          <td class="text-mono" style="text-align: right;">{{ st[0] }}</td>
+          <td class="text-mono" style="text-align: right;">{{ st[1] | inr }}</td>
+          <td><span class="badge badge--{{ 'success' if w.is_active else 'neutral' }}">{{ 'Active' if w.is_active else 'Inactive' }}</span></td>
+          <td style="text-align: right; white-space: nowrap;">
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('erp_stock.moves', warehouse=w.id) }}">Ledger</a>
+            {% if erp_access.manage %}
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('erp_warehouses.edit', wid=w.id) }}">{{ icon('edit') }}</a>
+            {% if not st[0] %}{{ post_button(url_for('erp_warehouses.delete', wid=w.id), '', 'trash', confirm='Delete warehouse ' ~ w.code ~ '?') }}{% endif %}
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    {{ empty_state('archive', 'No warehouses yet', 'Add at least one place where stock is kept.', url_for('erp_warehouses.create') if erp_access.manage else None, 'New warehouse') }}
+  {% endif %}
+</section>
+{% endblock %}

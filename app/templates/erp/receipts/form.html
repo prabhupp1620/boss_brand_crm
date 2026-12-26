@@ -1,0 +1,56 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import field %}
+
+{% block title %}Receive {{ po.number }}{% endblock %}
+{% block page_title %}Receive goods — {{ po.number }}{% endblock %}
+{% block page_subtitle %}{{ po.supplier.name }} · count what arrived; rejected pieces go back and stay pending{% endblock %}
+
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('erp_pos.index') }}">Purchase orders</a>{{ icon('chevron-right') }}
+  <a href="{{ url_for('erp_pos.view', po_id=po.id) }}">{{ po.number }}</a>{{ icon('chevron-right') }}<span>Receive</span></div>
+
+<form method="post" novalidate>
+  {{ form.hidden_tag() }}
+  <section class="card">
+    <div class="card__body"><div class="form-grid">
+      {{ field(form.received_on) }}{{ field(form.warehouse_id) }}
+      {{ field(form.supplier_invoice_no, 'Pre-fills the bill number when you record their bill.') }}{{ field(form.note) }}
+    </div></div>
+  </section>
+
+  <section class="card" style="margin-top: 18px;">
+    <div class="card__head"><div><h2>What arrived</h2><p>Accepted quantities go into stock at the PO price. Up to 10% over the pending quantity is allowed.</p></div>
+      <button type="button" class="btn btn--ghost btn--sm" id="fillAll">{{ icon('check') }} Everything pending arrived</button></div>
+    <div class="card__body card__body--flush table-wrap">
+      <table class="table erp-recv">
+        <thead><tr><th>Item</th><th style="text-align: right;">Ordered</th><th style="text-align: right;">Already in</th><th style="text-align: right;">Pending</th><th style="text-align: right;">Accepted</th><th style="text-align: right;">Rejected</th></tr></thead>
+        <tbody>
+        {% for l in po.lines %}
+          <tr>
+            <td>{% if l.item %}<strong class="text-mono">{{ l.item.sku }}</strong>{% endif %}<div class="{{ 'text-muted' if l.item }}" style="font-size: 12.5px;">{{ l.description }}{% if not l.item %} <span class="badge badge--neutral">service</span>{% endif %}</div></td>
+            <td class="text-mono" style="text-align: right;">{{ l.quantity | qty }} <span class="text-muted">{{ l.unit }}</span></td>
+            <td class="text-mono" style="text-align: right;">{{ l.received | qty }}</td>
+            <td class="text-mono" style="text-align: right;">{{ l.pending | qty }}</td>
+            <td style="text-align: right;"><input class="input text-mono" name="accept_{{ l.id }}" inputmode="decimal" placeholder="0" data-pending="{{ l.pending | qty if l.pending else 0 }}" value="{{ request.form.get('accept_' ~ l.id, '') }}" aria-label="Accepted {{ l.description }}" {{ 'disabled' if l.pending == 0 }}></td>
+            <td style="text-align: right;"><input class="input text-mono" name="reject_{{ l.id }}" inputmode="decimal" placeholder="0" value="{{ request.form.get('reject_' ~ l.id, '') }}" aria-label="Rejected {{ l.description }}" {{ 'disabled' if l.pending == 0 }}></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="card__foot">
+      <a class="btn btn--ghost" href="{{ url_for('erp_pos.view', po_id=po.id) }}">Cancel</a>
+      <div style="margin-left: auto;">{{ form.submit(class="btn btn--primary") }}</div>
+    </div>
+  </section>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById("fillAll").addEventListener("click", function () {
+  document.querySelectorAll("input[data-pending]").forEach(function (i) { if (!i.disabled) i.value = i.dataset.pending; });
+});
+</script>
+{% endblock %}

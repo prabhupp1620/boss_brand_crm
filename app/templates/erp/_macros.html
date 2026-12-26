@@ -1,0 +1,29 @@
+{% macro po_badge(po) -%}
+  {%- set tones = {'draft': 'warning', 'sent': 'info', 'partial': 'info', 'received': 'success', 'closed': 'neutral', 'cancelled': 'neutral'} -%}
+  <span class="badge badge--{{ tones.get(po.status, 'neutral') }}">{{ po.status_label }}</span>
+  {%- if po.is_late %} <span class="badge badge--danger">Late</span>{% endif -%}
+{%- endmacro %}
+
+{% macro bill_badge(bill) -%}
+  {%- if bill.status == 'paid' -%}<span class="badge badge--success">Paid</span>
+  {%- elif bill.is_overdue -%}<span class="badge badge--danger">Overdue {{ bill.days_overdue }}d</span>
+  {%- elif bill.status == 'partial' -%}<span class="badge badge--warning">Part paid</span>
+  {%- else -%}<span class="badge badge--info">Due</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro signed(q, unit='') -%}
+  <span class="{{ 'text-success' if q > 0 else 'text-danger' }}">{{ '+' if q > 0 }}{{ q | qty }}</span>{% if unit %} <span class="text-muted">{{ unit }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro item_cell(item, link=True) -%}
+  <div>
+    {% if link %}<a href="{{ url_for('erp_items.view', item_id=item.id) }}"><strong class="text-mono">{{ item.sku }}</strong></a>
+    {% else %}<strong class="text-mono">{{ item.sku }}</strong>{% endif %}
+    <div class="text-muted" style="font-size: 12px;">{{ item.name }}{% if item.variant %} · {{ item.variant }}{% endif %}</div>
+  </div>
+{%- endmacro %}
+
+{% macro stock_cell(item) -%}
+  <span class="text-mono {{ 'text-danger' if item.is_low }}">{{ item.available | qty }}</span>
+  {%- if item.is_low %} <span class="badge badge--danger" title="At or below the reorder level of {{ item.reorder_level | qty }}">Low</span>{% endif -%}
+{%- endmacro %}

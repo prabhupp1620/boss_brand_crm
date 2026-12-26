@@ -1,0 +1,151 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import person, post_button, status_badge %}
+
+{% block title %}HR overview{% endblock %}
+{% block page_title %}HR overview{% endblock %}
+{% block page_subtitle %}{{ today.strftime('%A, %d %B %Y') }}{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_attendance.register') }}">{{ icon('calendar-check') }} Mark attendance</a>
+  <a class="btn btn--primary btn--sm" href="{{ url_for('hr_employees.create') }}">{{ icon('plus') }} New employee</a>
+{% endblock %}
+
+{% block content %}
+<div class="stat-grid">
+  <a class="stat" href="{{ url_for('hr_employees.index') }}">
+    <div class="stat__top"><div>
+      <div class="stat__label">Headcount</div>
+      <div class="stat__value text-mono">{{ headcount }}</div>
+      <div class="stat__delta">{{ by_status['probation'] }} on probation · {{ by_status['notice'] }} on notice</div>
+    </div><div class="stat__icon stat__icon--indigo">{{ icon('users') }}</div></div>
+  </a>
+  <a class="stat" href="{{ url_for('hr_attendance.register') }}">
+    <div class="stat__top"><div>
+      <div class="stat__label">Out today</div>
+      <div class="stat__value text-mono">{{ out_today | length }}</div>
+      <div class="stat__delta">{{ marked_today }} of {{ headcount }} marked in attendance</div>
+    </div><div class="stat__icon stat__icon--amber">{{ icon('umbrella') }}</div></div>
+  </a>
+  <a class="stat" href="{{ url_for('hr_leaves.index', status='pending') }}">
+    <div class="stat__top"><div>
+      <div class="stat__label">Pending leave</div>
+      <div class="stat__value text-mono">{{ pending_total }}</div>
+      <div class="stat__delta">{{ 'Waiting for approval' if pending_total else 'All caught up' }}</div>
+    </div><div class="stat__icon stat__icon--rose">{{ icon('clock') }}</div></div>
+  </a>
+  {% if hr_access.payroll %}
+  <a class="stat" href="{{ url_for('hr_payroll.view', run_id=last_run.id) if last_run else url_for('hr_payroll.create') }}">
+    <div class="stat__top"><div>
+      <div class="stat__label">{{ 'Payroll · ' ~ last_run.period_label if last_run else 'Payroll' }}</div>
+      <div class="stat__value text-mono" {% if last_run %}style="font-size: 22px;"{% endif %}>{{ last_run.total('net_pay') | inr if last_run else '—' }}</div>
+      <div class="stat__delta">{{ last_run.status_label if last_run else 'Not run yet' }}</div>
+    </div><div class="stat__icon stat__icon--emerald">{{ icon('wallet') }}</div></div>
+  </a>
+  {% endif %}
+</div>
+
+<div class="grid-2">
+  <div>
+    <section class="card">
+      <div class="card__head">
+        <div><h2>Leave awaiting approval</h2><p>Oldest start date first</p></div>
+        <div class="card__actions"><a class="btn btn--ghost btn--sm" href="{{ url_for('hr_leaves.index', status='pending') }}">View all</a></div>
+      </div>
+      {% if pending %}
+      <div class="card__body card__body--flush table-wrap">
+        <table class="table">
+          <tbody>
+          {% for l in pending %}
+            <tr>
+              <td>{{ person(l.employee, l.leave_type.name ~ ' · ' ~ (l.days | days) ~ 'd') }}</td>
+              <td class="text-mono text-muted"><a href="{{ url_for('hr_leaves.view', leave_id=l.id) }}">{{ l.range_label }}</a></td>
+              <td class="cell-actions">
+                {{ post_button(url_for('hr_leaves.approve', leave_id=l.id), 'Approve', 'check', 'btn--primary', next=url_for('hr.index')) }}
+                {{ post_button(url_for('hr_leaves.reject', leave_id=l.id), '', 'x', 'btn--ghost', 'Reject this request?', next=url_for('hr.index')) }}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="card__body"><p class="text-muted">No pending requests.</p></div>
+      {% endif %}
+    </section>
+
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Headcount by department</h2><p>Current staff</p></div>
+        <div class="card__actions"><a class="btn btn--ghost btn--sm" href="{{ url_for('hr_departments.index') }}">Departments</a></div></div>
+      <div class="card__body">
+        {% if by_department %}
+        <div class="bar-chart">
+          {% for row in by_department %}
+          <div class="bar-row">
+            <div class="bar-row__label" title="{{ row.label }}">{{ row.label }}</div>
+            <div class="bar-row__track"><div class="bar-row__fill" style="width: {{ row.pct }}%; background: var(--chart-blue);"></div></div>
+            <div class="bar-row__value">{{ row.count }}</div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="chart-empty">No employees yet — <a href="{{ url_for('hr_employees.create') }}">add the first one</a>.</div>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+
+  <div>
+    <section class="card">
+      <div class="card__head"><div><h2>Out today</h2><p>Approved leave</p></div></div>
+      <div class="card__body">
+        {% for l in out_today %}
+          <div class="hr-list-row">{{ person(l.employee, l.leave_type.name ~ (' · half day' if l.half_day else ' · until ' ~ l.end_date.strftime('%d %b'))) }}</div>
+        {% else %}
+          <p class="text-muted">Everyone's in.</p>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Upcoming holidays</h2></div>
+        <div class="card__actions"><a class="btn btn--ghost btn--sm" href="{{ url_for('hr_holidays.index') }}">Calendar</a></div></div>
+      <div class="card__body">
+        {% for h in holidays %}
+          <div class="hr-list-row hr-list-row--split">
+            <span>{{ h.name }}{% if h.is_optional %} <span class="badge badge--info">Optional</span>{% endif %}</span>
+            <span class="text-mono text-muted">{{ h.date.strftime('%a, %d %b') }}</span>
+          </div>
+        {% else %}
+          <p class="text-muted">None scheduled. <a href="{{ url_for('hr_holidays.create') }}">Add holidays</a>.</p>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Birthdays</h2><p>Next 30 days</p></div></div>
+      <div class="card__body">
+        {% for e, d in birthdays %}
+          <div class="hr-list-row hr-list-row--split">
+            <span>{{ icon('gift') }} <a href="{{ url_for('hr_employees.view', emp_id=e.id) }}">{{ e.full_name }}</a></span>
+            <span class="text-mono text-muted">{{ 'Today 🎉' if d == today else d.strftime('%d %b') }}</span>
+          </div>
+        {% else %}
+          <p class="text-muted">No birthdays coming up.</p>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>New joiners</h2><p>Last 30 days</p></div></div>
+      <div class="card__body">
+        {% for e in joiners %}
+          <div class="hr-list-row">{{ person(e, 'Joined ' ~ e.date_of_joining.strftime('%d %b')) }}</div>
+        {% else %}
+          <p class="text-muted">No new joiners.</p>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

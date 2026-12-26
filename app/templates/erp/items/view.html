@@ -1,0 +1,144 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import row, field, post_button %}
+{% from "erp/_macros.html" import signed, po_badge %}
+
+{% block title %}{{ item.sku }}{% endblock %}
+{% block page_title %}{{ item.sku }}{% endblock %}
+{% block page_subtitle %}{{ item.name }}{% if item.variant %} · {{ item.variant }}{% endif %} · {{ item.kind_label }}{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('erp_stock.moves', item=item.id) }}">{{ icon('list') }} Ledger</a>
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('erp_pos.create', item=item.id) }}">{{ icon('cart') }} Order more</a>
+  <a class="btn btn--primary btn--sm" href="{{ url_for('erp_items.edit', item_id=item.id) }}">{{ icon('edit') }} Edit</a>
+{% endblock %}
+
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('erp_items.index') }}">Stock items</a>{{ icon('chevron-right') }}<span>{{ item.sku }}</span></div>
+{% if not item.is_active %}<div class="cc-alert">{{ icon('alert') }} This item is inactive.</div>{% endif %}
+
+<div class="stat-grid">
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">On hand</div><div class="stat__value text-mono">{{ item.on_hand | qty }} <small class="text-muted" style="font-size: 14px;">{{ item.unit }}</small></div>
+    <div class="stat__delta">{{ item.reserved | qty }} reserved for orders</div></div>
+    <div class="stat__icon stat__icon--indigo">{{ icon('package') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Free to use</div><div class="stat__value text-mono {{ 'text-danger' if item.is_low }}">{{ item.available | qty }}</div>
+    <div class="stat__delta">{% if item.reorder_level > 0 %}reorder at {{ item.reorder_level | qty }}{% if item.is_low %} · <span class="text-danger">low</span>{% endif %}{% else %}no reorder level set{% endif %}</div></div>
+    <div class="stat__icon stat__icon--rose">{{ icon('alert') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">On order</div><div class="stat__value text-mono">{{ incoming_qty | qty }}</div>
+    <div class="stat__delta">{{ incoming | length }} open purchase order{{ '' if incoming | length == 1 else 's' }}</div></div>
+    <div class="stat__icon stat__icon--amber">{{ icon('truck') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Stock value</div><div class="stat__value text-mono" style="font-size: 22px;">{{ item.stock_value | inr }}</div>
+    <div class="stat__delta">avg {{ item.avg_cost | inr }}{% if item.last_cost %} · last bought {{ item.last_cost | inr }}{% endif %}</div></div>
+    <div class="stat__icon stat__icon--emerald">{{ icon('wallet') }}</div></div></div>
+</div>
+
+<div class="grid-2" style="margin-top: 18px;">
+  <div>
+    <section class="card">
+      <div class="card__head"><div><h2>By warehouse</h2></div></div>
+      <div class="card__body">
+        <div class="erp-levels">
+          {% for w in warehouses %}{% set l = levels.get(w.id) %}
+          <div class="erp-level">
+            <small>{{ w.code }} · {{ w.name }}</small>
+            <strong>{{ (l.on_hand if l else 0) | qty }}</strong>
+            <small>{% if l and l.reserved > 0 %}{{ l.reserved | qty }} reserved · {{ l.available | qty }} free{% else %}none reserved{% endif %}</small>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Stock ledger</h2><p>Last 60 movements</p></div></div>
+      {% if moves %}
+      <div class="card__body card__body--flush table-wrap"><table class="table">
+        <thead><tr><th>When</th><th>Type</th><th>Where</th><th style="text-align: right;">Qty</th><th style="text-align: right;">Balance</th></tr></thead>
+        <tbody>{% for m in moves %}<tr>
+          <td style="white-space: nowrap;">{{ m.at.strftime('%d %b %Y, %H:%M') }}<div class="text-muted" style="font-size: 12px;">{{ m.user.name if m.user else '' }}</div></td>
+          <td>{{ m.kind_label }}<div class="text-muted" style="font-size: 12px;">{{ [m.ref_label, m.note] | select | join(' · ') }}</div></td>
+          <td>{{ m.warehouse.code }}</td>
+          <td class="text-mono" style="text-align: right; white-space: nowrap;">{{ signed(m.quantity) }}{% if m.kind in ('receipt', 'opening') and m.unit_cost %}<div class="text-muted" style="font-size: 12px;">@ {{ m.unit_cost | inr }}</div>{% endif %}</td>
+          <td class="text-mono" style="text-align: right;">{{ m.balance | qty }}</td>
+        </tr>{% endfor %}</tbody>
+      </table></div>
+      {% else %}<div class="card__body"><p class="text-muted">No movements yet.</p></div>{% endif %}
+    </section>
+  </div>
+
+  <div>
+    {% if warehouses %}
+    <section class="card">
+      <div class="card__head"><div><h2>Move stock</h2><p>Every change is written to the ledger</p></div></div>
+      <div class="card__body erp-actions">
+        {% if erp_access.manage %}
+        <form method="post" action="{{ url_for('erp_items.adjust_stock', item_id=item.id) }}" novalidate>
+          {{ aform.hidden_tag() }}
+          {{ field(aform.mode) }}{{ field(aform.warehouse_id) }}
+          {{ field(aform.amount) }}{{ field(aform.note) }}
+          <div><button class="btn btn--primary btn--sm" type="submit">{{ icon('sliders') }} Adjust stock</button></div>
+        </form>
+        {% else %}<p class="text-muted" style="font-size: 13px;">Adjustments need an admin or manager.</p>{% endif %}
+        {% if warehouses | length > 1 %}
+        <div class="form-divider" style="margin: 4px 0;"></div>
+        <form method="post" action="{{ url_for('erp_items.transfer_stock', item_id=item.id) }}" novalidate>
+          {{ tform.hidden_tag() }}
+          {{ field(tform.from_id) }}{{ field(tform.to_id) }}
+          {{ field(tform.amount) }}{{ field(tform.note) }}
+          <div><button class="btn btn--ghost btn--sm" type="submit">{{ icon('repeat') }} Transfer</button></div>
+        </form>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Reserved for orders</h2></div></div>
+      <div class="card__body">
+        {% for r in reservations %}
+        <div class="hr-list-row hr-list-row--split">
+          <div><a href="{{ url_for('orders.view', oid=r.order_id) }}#materials" class="text-mono"><strong>{{ r.order.number }}</strong></a>
+            <span class="text-muted">· {{ r.order.company.name if r.order.company else (r.order.ship_name or '') }}</span></div>
+          <div class="text-mono">{{ r.outstanding | qty }} {{ item.unit }} <span class="text-muted">· {{ r.warehouse.code }}</span></div>
+        </div>
+        {% else %}<p class="text-muted">Nothing reserved. Reserve stock from an order's page.</p>{% endfor %}
+      </div>
+    </section>
+
+    {% if incoming %}
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>On order</h2></div></div>
+      <div class="card__body">
+        {% for l in incoming %}
+        <div class="hr-list-row hr-list-row--split">
+          <div><a href="{{ url_for('erp_pos.view', po_id=l.po.id) }}" class="text-mono"><strong>{{ l.po.number }}</strong></a> {{ po_badge(l.po) }}
+            <div class="text-muted" style="font-size: 12px;">{{ l.po.supplier.name }}{% if l.po.expected_date %} · expected {{ l.po.expected_date.strftime('%d %b') }}{% endif %}</div></div>
+          <div class="text-mono">{{ l.pending | qty }} {{ item.unit }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Details</h2></div></div>
+      <div class="card__body">
+        {{ row('Type', item.kind_label) }}{{ row('Unit', item.unit) }}
+        {{ row('Colour', item.colour) }}{{ row('Size', item.size) }}
+        {{ row('HSN', item.hsn, mono=True) }}{{ row('GST', ('%g' | format(item.gst_rate | float)) ~ '%') }}
+        {{ row('Reorder quantity', item.reorder_qty | qty if item.reorder_qty else none) }}
+        {{ row('Usual supplier', item.supplier.name if item.supplier else none) }}
+        {{ row('Website product', item.product.name if item.product else none) }}
+        {{ row('Notes', item.notes) }}
+      </div>
+      {% if erp_access.manage %}
+      <div class="card__foot"><div style="margin-left: auto;">{{ post_button(url_for('erp_items.delete', item_id=item.id), 'Delete item', 'trash', cls='btn--danger', confirm='Delete ' ~ item.sku ~ '? Only possible if it has no stock history.') }}</div></div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

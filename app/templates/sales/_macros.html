@@ -1,0 +1,18 @@
+{% macro order_badge(order) -%}
+  {%- set tones = {'confirmed': 'info', 'in-production': 'warning', 'ready': 'info', 'dispatched': 'info',
+                   'delivered': 'success', 'cancelled': 'neutral'} -%}
+  <span class="badge badge--{{ tones.get(order.status, 'neutral') }}">{{ order.status_label }}</span>
+  {%- if order.is_late %} <span class="badge badge--danger">Late</span>{% endif -%}
+{%- endmacro %}
+
+{% macro pay_badge(order) -%}
+  {%- set s = order.payment_status -%}
+  {%- if s == 'paid' -%}<span class="badge badge--success">Paid</span>
+  {%- elif s == 'partial' -%}<span class="badge badge--warning">Part paid</span>
+  {%- elif s == 'unpaid' -%}<span class="badge badge--danger">Unpaid</span>
+  {%- else -%}<span class="text-muted">—</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro company_status(status) -%}
+  <span class="badge badge--{{ {'active': 'success', 'prospect': 'info', 'inactive': 'neutral'}.get(status, 'neutral') }}">{{ status | title }}</span>
+{%- endmacro %}

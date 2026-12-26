@@ -1,0 +1,87 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import status_badge, person, post_button %}
+
+{% block title %}Payroll {{ run.period_label }}{% endblock %}
+{% block page_title %}Payroll · {{ run.period_label }}{% endblock %}
+{% block page_subtitle %}{{ run.status_label }}{% if run.note %} · {{ run.note }}{% endif %}{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_payroll.export', run_id=run.id) }}">{{ icon('download') }} Bank CSV</a>
+{% endblock %}
+
+{% block content %}
+<div class="crumbs">
+  <a href="{{ url_for('hr_payroll.index') }}">Payroll</a>
+  {{ icon('chevron-right') }}
+  <span>{{ run.period_label }}</span>
+</div>
+
+<div class="stat-grid">
+  <div class="stat"><div class="stat__top"><div><div class="stat__label">Employees</div><div class="stat__value text-mono">{{ slips | length }}</div></div><div class="stat__icon stat__icon--indigo">{{ icon('users') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div><div class="stat__label">Gross</div><div class="stat__value text-mono" style="font-size: 22px;">{{ run.total('gross') | inr }}</div></div><div class="stat__icon stat__icon--amber">{{ icon('wallet') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div><div class="stat__label">Deductions</div><div class="stat__value text-mono" style="font-size: 22px;">{{ run.total('total_deductions') | inr }}</div></div><div class="stat__icon stat__icon--rose">{{ icon('minus') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div><div class="stat__label">Net pay</div><div class="stat__value text-mono" style="font-size: 22px;">{{ run.total('net_pay') | inr }}</div></div><div class="stat__icon stat__icon--emerald">{{ icon('check-circle') }}</div></div></div>
+</div>
+
+<section class="card">
+  <div class="card__head">
+    <div>
+      <h2>Payslips</h2>
+      <p>
+        {% if run.status == 'draft' %}Draft — adjust payslips, then process to lock.
+        {% elif run.status == 'processed' %}Processed {{ run.processed_at.strftime('%d %b %Y') if run.processed_at }} — locked. Pay, then mark as paid.
+        {% else %}Paid {{ run.paid_at.strftime('%d %b %Y') if run.paid_at }}.{% endif %}
+      </p>
+    </div>
+    <div class="card__actions" style="display: flex; gap: 6px; flex-wrap: wrap;">
+      {% if run.status == 'draft' %}
+        {{ post_button(url_for('hr_payroll.regenerate', run_id=run.id), 'Regenerate', 'refresh', 'btn--ghost',
+                       'Rebuild every payslip from current salary, leave and attendance? Manual adjustments will be lost.') }}
+        {{ post_button(url_for('hr_payroll.process', run_id=run.id), 'Process & lock', 'lock', 'btn--primary',
+                       'Lock payroll for ' ~ run.period_label ~ '? Payslips can no longer be edited unless reopened.') }}
+      {% elif run.status == 'processed' %}
+        {{ post_button(url_for('hr_payroll.reopen', run_id=run.id), 'Reopen', 'edit', 'btn--ghost', 'Reopen as draft for changes?') }}
+        {{ post_button(url_for('hr_payroll.mark_paid', run_id=run.id), 'Mark as paid', 'check', 'btn--primary',
+                       'Confirm salaries for ' ~ run.period_label ~ ' have been paid? This is final.') }}
+      {% endif %}
+    </div>
+  </div>
+
+  {% if slips %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th>Employee</th><th>Paid days</th><th>Gross</th><th>LOP</th><th>Deductions</th><th>Net pay</th><th style="text-align: right;">Actions</th></tr></thead>
+      <tbody>
+      {% for p in slips %}
+        <tr>
+          <td>{{ person(p.employee, p.employee.employee_code ~ (' · ' ~ p.employee.bank_name if p.employee.bank_name else ' · no bank details')) }}
+            {% if p.note %}<div class="text-muted" style="font-size: 12px;">{{ p.note }}</div>{% endif %}</td>
+          <td class="text-mono">{{ p.paid_days | days }} / {{ p.days_in_month }}</td>
+          <td class="text-mono">{{ p.gross | inr }}{% if p.bonus | float %}<div class="text-muted" style="font-size: 11.5px;">incl. bonus {{ p.bonus | inr }}</div>{% endif %}</td>
+          <td class="text-mono {{ 'text-muted' if not p.lop_days | float }}">{% if p.lop_days | float %}{{ p.lop_days | days }}d · {{ p.lop_deduction | inr }}{% else %}—{% endif %}</td>
+          <td class="text-mono text-muted">{{ p.total_deductions | inr }}</td>
+          <td class="text-mono"><strong>{{ p.net_pay | inr }}</strong></td>
+          <td class="cell-actions">
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_payroll.payslip', slip_id=p.id) }}">{{ icon('file-text') }} Payslip</a>
+            {% if run.is_editable %}
+              <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_payroll.edit_payslip', slip_id=p.id) }}">{{ icon('edit') }}</a>
+              {{ post_button(url_for('hr_payroll.delete_payslip', slip_id=p.id), '', 'trash', 'btn--danger', 'Remove ' ~ p.employee.full_name ~ ' from this payroll?') }}
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card__body"><p class="text-muted">No payslips. Make sure employees have a salary set, then regenerate.</p></div>
+  {% endif %}
+</section>
+
+{% if run.status != 'paid' %}
+<div style="display: flex; justify-content: flex-end; margin-top: 18px;">
+  {{ post_button(url_for('hr_payroll.delete', run_id=run.id), 'Delete payroll', 'trash', 'btn--danger', 'Delete payroll for ' ~ run.period_label ~ ' and all its payslips?') }}
+</div>
+{% endif %}
+{% endblock %}

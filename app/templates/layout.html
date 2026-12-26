@@ -13,62 +13,125 @@
       </div>
     </div>
 
+    {#
+      Sidebar: main menus only; each opens its submenu below (one at a time).
+      The group holding the current page starts open. Behaviour lives in app.js.
+    #}
+    {% set bp = request.blueprint or '' %}
+    {% set ep = request.endpoint or '' %}
+    {% macro sub(endpoint_bp, url, text, badge=None, active=None) -%}
+      <a class="nav-link {{ 'is-active' if (active if active is not none else request.blueprint == endpoint_bp) }}" href="{{ url }}">
+        <span>{{ text }}</span>{% if badge %}<span class="nav-link__badge">{{ badge }}</span>{% endif %}
+      </a>
+    {%- endmacro %}
+    {% macro group(key, icon_name, title, is_open, badge=None) -%}
+      <div class="nav-group {{ 'is-open' if is_open }}" data-nav-group="{{ key }}">
+        <button type="button" class="nav-main {{ 'is-current' if is_open }}" aria-expanded="{{ 'true' if is_open else 'false' }}" aria-controls="nav-{{ key }}">
+          {{ icon(icon_name) }}<span>{{ title }}</span>
+          {% if badge %}<span class="nav-link__badge nav-main__badge">{{ badge }}</span>{% endif %}
+          {{ icon('chevron-down', 'nav-main__chev') }}
+        </button>
+        <div class="nav-sub" id="nav-{{ key }}"><div class="nav-sub__inner">{{ caller() }}</div></div>
+      </div>
+    {%- endmacro %}
+
+    {% set catalog_bps = ('collections', 'products', 'colours', 'sizes', 'clients', 'hero_slides') %}
+    {% set sales_bps = ('leads', 'branding', 'contacts', 'contact_topics', 'companies', 'orders') %}
+    {% set admin_bps = ('users', 'profile', 'settings') %}
+
     <nav class="sidebar__nav">
-      <div class="nav-group">
-        <div class="nav-group__label">Overview</div>
-        <a class="nav-link {{ 'is-active' if request.blueprint == 'dashboard' }}" href="{{ url_for('dashboard.index') }}">
-          {{ icon('grid') }} Dashboard
-        </a>
-        <span class="nav-link is-soon">{{ icon('chart') }} Analytics <span class="nav-link__badge">Soon</span></span>
-      </div>
+      <a class="nav-main nav-main--link {{ 'is-current is-active' if bp == 'dashboard' }}" href="{{ url_for('dashboard.index') }}">
+        {{ icon('grid') }}<span>Dashboard</span>
+      </a>
+      {% if call_access.manage %}
+      <a class="nav-main nav-main--link {{ 'is-current is-active' if bp == 'analytics' }}" href="{{ url_for('analytics.index') }}">
+        {{ icon('chart') }}<span>Analytics</span>
+      </a>
+      {% endif %}
 
-      <div class="nav-group">
-        <div class="nav-group__label">Catalog</div>
-        <a class="nav-link {{ 'is-active' if request.blueprint == 'collections' }}" href="{{ url_for('collections.index') }}">
-          {{ icon('layers') }} Collections
-        </a>
-        <a class="nav-link {{ 'is-active' if request.blueprint == 'products' }}" href="{{ url_for('products.index') }}">
-          {{ icon('package') }} Products
-        </a>
-        <a class="nav-link {{ 'is-active' if request.blueprint == 'colours' }}" href="{{ url_for('colours.index') }}">
-          {{ icon('droplet') }} Colours
-        </a>
-        <a class="nav-link {{ 'is-active' if request.blueprint == 'sizes' }}" href="{{ url_for('sizes.index') }}">
-          {{ icon('sliders') }} Sizes
-        </a>
-        <a class="nav-link {{ 'is-active' if request.blueprint == 'clients' }}" href="{{ url_for('clients.index') }}">
-          {{ icon('building') }} Clients
-        </a>
-      </div>
+      {% call group('catalog', 'package', 'Boss Brand Website', bp in catalog_bps) %}
+        {{ sub('collections', url_for('collections.index'), 'Collections') }}
+        {{ sub('products', url_for('products.index'), 'Products') }}
+        {{ sub('colours', url_for('colours.index'), 'Colours') }}
+        {{ sub('sizes', url_for('sizes.index'), 'Sizes') }}
+        {{ sub('clients', url_for('clients.index'), 'Clients') }}
+        {{ sub('hero_slides', url_for('hero_slides.index'), 'Banner slides') }}
+      {% endcall %}
 
-      <div class="nav-group">
-        <div class="nav-group__label">CRM</div>
-        <a class="nav-link {{ 'is-active' if request.blueprint == 'leads' }}" href="{{ url_for('leads.index') }}">
-          {{ icon('target') }} Leads
-        </a>
-        <a class="nav-link {{ 'is-active' if request.blueprint == 'branding' }}" href="{{ url_for('branding.index') }}">
-          {{ icon('tag') }} Branding methods
-        </a>
-        <a class="nav-link {{ 'is-active' if request.blueprint == 'contacts' }}" href="{{ url_for('contacts.index') }}">
-          {{ icon('inbox') }} Enquiries
-        </a>
-        <a class="nav-link {{ 'is-active' if request.blueprint == 'contact_topics' }}" href="{{ url_for('contact_topics.index') }}">
-          {{ icon('layers') }} Contact topics
-        </a>
-        <span class="nav-link is-soon">{{ icon('building') }} Companies <span class="nav-link__badge">Soon</span></span>
-        <span class="nav-link is-soon">{{ icon('cart') }} Orders <span class="nav-link__badge">Soon</span></span>
-      </div>
+      {% call group('website', 'globe', 'Website content', bp == 'cms', cms_pending_reviews or None) %}
+        {{ sub('', url_for('cms.index'), 'Pages & sections', active=ep in ('cms.index', 'cms.page') or (ep in ('cms.listing', 'cms.create', 'cms.edit') and (request.view_args or {}).get('res') in ('sections', 'blocks'))) }}
+        {% for res, label in [('faqs', 'FAQs'), ('capabilities', 'Sourcing models'), ('process', 'Process steps'), ('industries', 'Industries'), ('solutions', 'Solutions'), ('projects', 'Case studies'), ('policies', 'Policies'), ('nav', 'Menus')] %}
+        {{ sub('', url_for('cms.listing', res=res), label, active=bp == 'cms' and (request.view_args or {}).get('res') == res) }}
+        {% endfor %}
+        {{ sub('', url_for('cms.listing', res='reviews', g='pending'), 'Reviews', cms_pending_reviews or None, active=bp == 'cms' and (request.view_args or {}).get('res') == 'reviews') }}
+        {{ sub('', url_for('cms.history'), 'Change history', active=ep in ('cms.history', 'cms.history_entry')) }}
+      {% endcall %}
 
-      <div class="nav-group">
-        <div class="nav-group__label">Administration</div>
-        <a class="nav-link {{ 'is-active' if request.blueprint == 'users' }}" href="{{ url_for('users.index') }}">
-          {{ icon('users') }} Users
-        </a>
-        <a class="nav-link {{ 'is-active' if request.blueprint == 'profile' }}" href="{{ url_for('profile.index') }}">
-          {{ icon('user') }} My profile
-        </a>
-        <span class="nav-link is-soon">{{ icon('settings') }} Settings <span class="nav-link__badge">Soon</span></span>
-      </div>
+      {% call group('sales', 'target', 'Sales', bp in sales_bps) %}
+        {{ sub('leads', url_for('leads.index'), 'Leads') }}
+        {{ sub('contacts', url_for('contacts.index'), 'Enquiries') }}
+        {% if call_access.call %}
+        {{ sub('companies', url_for('companies.index'), 'Companies') }}
+        {{ sub('orders', url_for('orders.index'), 'Orders') }}
+        {% endif %}
+        {{ sub('branding', url_for('branding.index'), 'Branding methods') }}
+        {{ sub('contact_topics', url_for('contact_topics.index'), 'Contact topics') }}
+      {% endcall %}
+
+      {% if call_access.call %}
+      {% call group('calling', 'headset', 'Calling', bp.startswith('calling_'), call_due or None) %}
+        {{ sub('calling_queue', url_for('calling_queue.index'), 'My call queue', call_due or None) }}
+        {{ sub('', url_for('calling_customers.board'), 'Claim customers', active=ep == 'calling_customers.board') }}
+        {{ sub('', url_for('calling_customers.index'), 'Customers', active=bp == 'calling_customers' and ep != 'calling_customers.board') }}
+        {{ sub('calling_followups', url_for('calling_followups.index'), 'Follow-ups') }}
+        {{ sub('calling_calls', url_for('calling_calls.index'), 'Call log') }}
+        {{ sub('calling_dashboard', url_for('calling_dashboard.index'), 'Calling dashboard') }}
+        {% if call_access.settings %}{{ sub('calling_settings', url_for('calling_settings.index'), 'Numbers & agents') }}{% endif %}
+      {% endcall %}
+      {% endif %}
+
+      {% if erp_access.erp %}
+      {% call group('inventory', 'archive', 'Inventory', bp in ('erp_overview', 'erp_items', 'erp_stock', 'erp_warehouses'), erp_low_stock or None) %}
+        {{ sub('erp_overview', url_for('erp_overview.index'), 'Overview') }}
+        {{ sub('erp_items', url_for('erp_items.index'), 'Stock items', erp_low_stock or None) }}
+        {{ sub('', url_for('erp_stock.levels'), 'Stock levels', active=ep == 'erp_stock.levels') }}
+        {{ sub('', url_for('erp_stock.moves'), 'Stock movements', active=ep in ('erp_stock.moves', 'erp_stock.moves_export')) }}
+        {{ sub('', url_for('erp_stock.reservations'), 'Reserved for orders', active=ep == 'erp_stock.reservations') }}
+        {{ sub('erp_warehouses', url_for('erp_warehouses.index'), 'Warehouses') }}
+      {% endcall %}
+
+      {% call group('purchasing', 'truck', 'Purchasing', bp in ('erp_suppliers', 'erp_pos', 'erp_receipts', 'erp_bills')) %}
+        {{ sub('erp_suppliers', url_for('erp_suppliers.index'), 'Suppliers') }}
+        {{ sub('erp_pos', url_for('erp_pos.index'), 'Purchase orders') }}
+        {{ sub('erp_receipts', url_for('erp_receipts.index'), 'Goods receipts') }}
+        {{ sub('erp_bills', url_for('erp_bills.index'), 'Supplier bills') }}
+      {% endcall %}
+      {% endif %}
+
+      {% if hr_access.hr %}
+      {% call group('hr', 'briefcase', 'HR', bp.startswith('hr'), hr_pending_leaves or None) %}
+        {{ sub('hr', url_for('hr.index'), 'HR overview') }}
+        {{ sub('hr_employees', url_for('hr_employees.index'), 'Employees') }}
+        {{ sub('hr_departments', url_for('hr_departments.index'), 'Departments') }}
+        {{ sub('hr_designations', url_for('hr_designations.index'), 'Designations') }}
+        {{ sub('hr_attendance', url_for('hr_attendance.register'), 'Attendance') }}
+        {{ sub('', url_for('hr_leaves.index'), 'Leave requests', hr_pending_leaves or None,
+               active=bp == 'hr_leaves' and ep not in ('hr_leaves.balances', 'hr_leaves.allocation')) }}
+        {{ sub('', url_for('hr_leaves.balances'), 'Leave balances', active=ep in ('hr_leaves.balances', 'hr_leaves.allocation')) }}
+        {{ sub('hr_leave_types', url_for('hr_leave_types.index'), 'Leave types') }}
+        {{ sub('hr_holidays', url_for('hr_holidays.index'), 'Holidays') }}
+        {% if hr_access.payroll %}
+        {{ sub('hr_salaries', url_for('hr_salaries.index'), 'Salary structures') }}
+        {{ sub('hr_payroll', url_for('hr_payroll.index'), 'Payroll & payslips') }}
+        {% endif %}
+      {% endcall %}
+      {% endif %}
+
+      {% call group('admin', 'settings', 'Administration', bp in admin_bps) %}
+        {{ sub('users', url_for('users.index'), 'Users') }}
+        {{ sub('profile', url_for('profile.index'), 'My profile') }}
+        {% if call_access.settings %}{{ sub('settings', url_for('settings.index'), 'Settings') }}{% endif %}
+      {% endcall %}
     </nav>
 
     <div class="sidebar__footer">

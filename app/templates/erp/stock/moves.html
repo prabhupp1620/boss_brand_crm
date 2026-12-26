@@ -1,0 +1,63 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/pagination.html" import render as render_pagination %}
+{% from "hr/_macros.html" import empty_state %}
+{% from "erp/_macros.html" import signed, item_cell %}
+
+{% block title %}Stock movements{% endblock %}
+{% block page_title %}Stock movements{% endblock %}
+{% block page_subtitle %}{{ 'Ledger for ' ~ item.sku if item else 'Every receipt, issue, adjustment and transfer' }}{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('erp_stock.moves_export', **args) }}">{{ icon('download') }} CSV</a>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  <form class="toolbar" method="get">
+    {% if f.item %}<input type="hidden" name="item" value="{{ f.item }}">{% endif %}
+    <div class="search">{{ icon('search') }}<input type="text" name="q" value="{{ f.q }}" placeholder="SKU, item, GRN / order no., note…" class="input"></div>
+    <select name="kind" class="select" data-autosubmit style="width: auto;">
+      <option value="">All types</option>
+      {% for k, t in kinds.items() %}<option value="{{ k }}" {{ 'selected' if f.kind == k }}>{{ t }}</option>{% endfor %}
+    </select>
+    <select name="warehouse" class="select" data-autosubmit style="width: auto;">
+      <option value="">All warehouses</option>
+      {% for w in warehouses %}<option value="{{ w.id }}" {{ 'selected' if f.warehouse == w.id }}>{{ w.code }}</option>{% endfor %}
+    </select>
+    <input type="date" name="from" value="{{ f.start or '' }}" class="input" style="width: auto;" title="From">
+    <input type="date" name="to" value="{{ f.end or '' }}" class="input" style="width: auto;" title="To">
+    <button class="btn btn--ghost" type="submit">{{ icon('search') }} Filter</button>
+    {% if args %}<a class="btn btn--ghost" href="{{ url_for('erp_stock.moves') }}">{{ icon('x') }} Clear</a>{% endif %}
+  </form>
+  {% if moves %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th>When</th><th>Item</th><th>Type</th><th>Where</th><th style="text-align: right;">Quantity</th><th style="text-align: right;">Unit cost</th><th style="text-align: right;">Balance</th><th>By</th></tr></thead>
+      <tbody>
+      {% for m in moves %}
+        <tr>
+          <td style="white-space: nowrap;">{{ m.at.strftime('%d %b %Y') }}<div class="text-muted" style="font-size: 12px;">{{ m.at.strftime('%H:%M') }}</div></td>
+          <td>{{ item_cell(m.item) }}</td>
+          <td>{{ m.kind_label }}
+            <div class="text-muted" style="font-size: 12px;">
+              {% if m.ref_type == 'grn' and m.ref_id %}<a href="{{ url_for('erp_receipts.view', rid=m.ref_id) }}">{{ m.ref_label }}</a>
+              {% elif m.ref_type == 'order' and m.ref_id %}<a href="{{ url_for('orders.view', oid=m.ref_id) }}">{{ m.ref_label }}</a>
+              {% else %}{{ m.ref_label or '' }}{% endif %}{% if m.note %} · {{ m.note }}{% endif %}
+            </div></td>
+          <td>{{ m.warehouse.code }}</td>
+          <td class="text-mono" style="text-align: right; white-space: nowrap;">{{ signed(m.quantity, m.item.unit) }}</td>
+          <td class="text-mono" style="text-align: right;">{{ m.unit_cost | inr if m.unit_cost else '—' }}</td>
+          <td class="text-mono" style="text-align: right;">{{ m.balance | qty }}</td>
+          <td>{{ m.user.name if m.user else '—' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ render_pagination(pagination, 'erp_stock.moves', 'movement', **args) }}
+  {% else %}
+    {{ empty_state('list', 'No movements', 'Nothing matches these filters.' if args else 'Stock movements appear here as you receive, issue and adjust stock.') }}
+  {% endif %}
+</section>
+{% endblock %}

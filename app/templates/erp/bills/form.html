@@ -1,0 +1,26 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import field %}
+
+{% block title %}New bill{% endblock %}
+{% block page_title %}New supplier bill{% endblock %}
+{% block page_subtitle %}For bills without a goods receipt — job work, freight, services. Bills for stock are best recorded from the receipt.{% endblock %}
+
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('erp_bills.index') }}">Supplier bills</a>{{ icon('chevron-right') }}<span>New</span></div>
+<form method="post" novalidate style="max-width: 720px;">
+  {{ form.hidden_tag() }}
+  <section class="card">
+    <div class="card__body"><div class="form-grid">
+      {{ field(form.supplier_id) }}{{ field(form.bill_no) }}
+      {{ field(form.bill_date) }}{{ field(form.due_date, 'Blank = bill date + the supplier\'s payment terms.') }}
+      {{ field(form.taxable) }}{{ field(form.tax) }}{{ field(form.other_charges) }}
+      {{ field(form.notes, full=True) }}
+    </div></div>
+    <div class="card__foot">
+      <a class="btn btn--ghost" href="{{ url_for('erp_bills.index') }}">Cancel</a>
+      <div style="margin-left: auto;">{{ form.submit(class="btn btn--primary") }}</div>
+    </div>
+  </section>
+</form>
+{% endblock %}

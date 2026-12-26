@@ -1,0 +1,191 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import row, field, post_button %}
+{% from "sales/_macros.html" import order_badge, pay_badge %}
+
+{% block title %}{{ order.number }}{% endblock %}
+{% block page_title %}Order {{ order.number }}{% endblock %}
+{% block page_subtitle %}{{ order.company.name if order.company else (order.ship_name or 'No company') }} · {{ order.order_date.strftime('%d %b %Y') }}{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('orders.print_view', oid=order.id) }}" target="_blank">{{ icon('printer') }} Proforma</a>
+  {% if order.status != 'cancelled' %}<a class="btn btn--primary btn--sm" href="{{ url_for('orders.edit', oid=order.id) }}">{{ icon('edit') }} Edit</a>{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('orders.index') }}">Orders</a>{{ icon('chevron-right') }}<span>{{ order.number }}</span></div>
+
+<!-- Progress -->
+<section class="card">
+  <div class="card__body">
+    {% if order.status == 'cancelled' %}
+      <div class="cc-alert">{{ icon('alert') }} Cancelled{% if order.cancel_reason %} — {{ order.cancel_reason }}{% endif %}</div>
+    {% else %}
+    {% set idx = flow.index(order.status) %}
+    <ol class="so-flow">
+      {% for s in flow %}
+      <li class="{{ 'is-done' if loop.index0 < idx else ('is-now' if loop.index0 == idx else '') }}"><span></span>{{ s | label }}
+        {% if s == 'dispatched' and order.dispatched_at %}<small>{{ order.dispatched_at.strftime('%d %b') }}</small>{% endif %}
+        {% if s == 'delivered' and order.delivered_at %}<small>{{ order.delivered_at.strftime('%d %b') }}</small>{% endif %}
+        {% if s == 'confirmed' %}<small>{{ order.order_date.strftime('%d %b') }}</small>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+  </div>
+</section>
+
+<div class="stat-grid" style="margin-top: 18px;">
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Order total</div><div class="stat__value text-mono" style="font-size: 22px;">{{ order.total | inr }}</div>
+    <div class="stat__delta">{{ order.units }} units · {{ order.lines | length }} line{{ '' if order.lines | length == 1 else 's' }}</div></div>
+    <div class="stat__icon stat__icon--indigo">{{ icon('cart') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Received</div><div class="stat__value text-mono" style="font-size: 22px;">{{ order.paid | inr }}</div>
+    <div class="stat__delta">{{ pay_badge(order) }}</div></div>
+    <div class="stat__icon stat__icon--emerald">{{ icon('wallet') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Balance</div><div class="stat__value text-mono {{ 'text-danger' if order.balance > 0 }}" style="font-size: 22px;">{{ order.balance | inr }}</div>
+    <div class="stat__delta">{{ 'Overpaid — check payments' if order.balance < 0 else ('Settled' if order.balance == 0 else 'To collect') }}</div></div>
+    <div class="stat__icon stat__icon--rose">{{ icon('alert') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Delivery due</div><div class="stat__value {{ 'text-danger' if order.is_late }}" style="font-size: 22px;">{{ order.due_date.strftime('%d %b %Y') if order.due_date else '—' }}</div>
+    <div class="stat__delta">{{ order_badge(order) }}</div></div>
+    <div class="stat__icon stat__icon--amber">{{ icon('calendar') }}</div></div></div>
+</div>
+
+<div class="grid-2">
+  <div>
+    <section class="card">
+      <div class="card__head"><div><h2>Items</h2><p>{{ 'From quote ' ~ order.quote.reference if order.quote else 'Entered manually' }}</p></div></div>
+      <div class="card__body card__body--flush table-wrap">
+        <table class="table">
+          <thead><tr><th>Item</th><th style="text-align: right;">Qty</th><th style="text-align: right;">Rate</th><th style="text-align: right;">GST</th><th style="text-align: right;">Amount</th></tr></thead>
+          <tbody>
+          {% for l in order.lines %}
+            <tr>
+              <td><strong>{{ l.description }}</strong>
+                <div class="text-muted" style="font-size: 12.5px;">{{ [l.colour, l.sizes, l.branding] | select | join(' · ') }}</div></td>
+              <td class="text-mono" style="text-align: right;">{{ l.quantity }}</td>
+              <td class="text-mono" style="text-align: right;">{{ l.unit_price | inr }}</td>
+              <td class="text-mono" style="text-align: right;">{{ '%g' | format(l.gst_rate | float) }}%</td>
+              <td class="text-mono" style="text-align: right;">{{ l.amount | inr }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+          <tfoot>
+            <tr><td colspan="4" style="text-align: right;">Subtotal</td><td class="text-mono" style="text-align: right;">{{ order.subtotal | inr }}</td></tr>
+            {% if order.discount > 0 %}<tr><td colspan="4" style="text-align: right;">Discount</td><td class="text-mono" style="text-align: right;">−{{ order.discount | inr }}</td></tr>{% endif %}
+            {% for rate, taxable, cgst, sgst, igst in breakup if rate > 0 %}
+              {% if intra %}
+              <tr><td colspan="4" style="text-align: right;" class="text-muted">CGST {{ '%g' | format(rate / 2) }}% + SGST {{ '%g' | format(rate / 2) }}% on {{ taxable | inr }}</td><td class="text-mono" style="text-align: right;">{{ (cgst + sgst) | inr }}</td></tr>
+              {% else %}
+              <tr><td colspan="4" style="text-align: right;" class="text-muted">IGST {{ '%g' | format(rate) }}% on {{ taxable | inr }}</td><td class="text-mono" style="text-align: right;">{{ igst | inr }}</td></tr>
+              {% endif %}
+            {% endfor %}
+            {% if order.shipping_charge > 0 %}<tr><td colspan="4" style="text-align: right;">Shipping</td><td class="text-mono" style="text-align: right;">{{ order.shipping_charge | inr }}</td></tr>{% endif %}
+            <tr><td colspan="4" style="text-align: right;"><strong>Total</strong></td><td class="text-mono" style="text-align: right;"><strong>{{ order.total | inr }}</strong></td></tr>
+          </tfoot>
+        </table>
+      </div>
+      {% if not biz.state %}<div class="card__foot"><span class="text-muted" style="font-size: 12.5px;">Set your business state in Settings to split GST into CGST + SGST for same-state orders.</span></div>{% endif %}
+    </section>
+
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Payments</h2><p>Advance and balance received</p></div></div>
+      <div class="card__body">
+        {% for p in order.payments %}
+        <div class="hr-list-row hr-list-row--split">
+          <div><strong class="text-mono">{{ p.amount | inr }}</strong> <span class="text-muted">· {{ p.paid_on.strftime('%d %b %Y') }} · {{ p.mode_label }}{% if p.reference %} · {{ p.reference }}{% endif %}</span>
+            {% if p.note %}<div class="text-muted" style="font-size: 12.5px;">{{ p.note }}</div>{% endif %}</div>
+          {% if call_access.manage %}{{ post_button(url_for('orders.delete_payment', oid=order.id, pid=p.id), '', 'trash', cls='btn--danger', confirm='Delete this payment?') }}{% endif %}
+        </div>
+        {% else %}<p class="text-muted">No payments yet.</p>{% endfor %}
+        {% if order.status != 'cancelled' %}
+        <form method="post" action="{{ url_for('orders.add_payment', oid=order.id) }}" class="so-payform" novalidate>
+          {{ pform.hidden_tag() }}
+          {{ field(pform.paid_on) }}{{ field(pform.amount) }}{{ field(pform.mode) }}{{ field(pform.reference) }}
+          <div class="field field--full">{{ pform.note.label }}{{ pform.note(class="input") }}</div>
+          <div><button class="btn btn--primary btn--sm" type="submit">{{ icon('plus') }} Record payment</button></div>
+        </form>
+        {% endif %}
+      </div>
+    </section>
+
+    {% if erp_access.erp %}
+    <section class="card" style="margin-top: 18px;" id="materials">
+      <div class="card__head"><div><h2>Materials</h2><p>Stock reserved for this order — taken out of stock automatically on dispatch, released if cancelled</p></div>
+        <a class="btn btn--ghost btn--sm" href="{{ url_for('erp_pos.create', order=order.id) }}">{{ icon('cart') }} Purchase for this order</a></div>
+      <div class="card__body">
+        {% for r in order.reservations %}
+        <div class="hr-list-row hr-list-row--split">
+          <div><a href="{{ url_for('erp_items.view', item_id=r.item.id) }}" class="text-mono"><strong>{{ r.item.sku }}</strong></a>
+            <span class="text-muted">· {{ r.item.name }}{% if r.item.variant %} · {{ r.item.variant }}{% endif %} · {{ r.warehouse.code }}</span>
+            <div class="text-muted" style="font-size: 12.5px;">{{ r.quantity | qty }} {{ r.item.unit }} reserved{% if r.issued > 0 %} · {{ r.issued | qty }} issued{% endif %}
+              {% if r.status == 'active' %}<span class="badge badge--info">Reserved</span>{% elif r.status == 'issued' %}<span class="badge badge--success">Issued</span>{% else %}<span class="badge badge--neutral">Released</span>{% endif %}</div></div>
+          {% if r.status == 'active' %}<div style="display: flex; gap: 6px;">
+            {{ post_button(url_for('erp_stock.issue_reservation', rid=r.id), 'Issue', confirm='Take ' ~ (r.outstanding | qty) ~ ' ' ~ r.item.unit ~ ' of ' ~ r.item.sku ~ ' out of stock now?') }}
+            {{ post_button(url_for('erp_stock.release_reservation', rid=r.id), 'Release', confirm='Release this reservation?') }}</div>{% endif %}
+        </div>
+        {% else %}<p class="text-muted">Nothing reserved yet.</p>{% endfor %}
+        {% if order.status not in ('dispatched', 'delivered', 'cancelled') and rform.item_id.choices and rform.warehouse_id.choices %}
+        <form method="post" action="{{ url_for('erp_stock.reserve_for_order', oid=order.id) }}" class="so-payform" novalidate>
+          {{ rform.hidden_tag() }}
+          <div class="field field--full">{{ rform.item_id.label }}{{ rform.item_id(class="select") }}</div>
+          {{ field(rform.warehouse_id) }}{{ field(rform.amount) }}
+          <div class="field field--full">{{ rform.note.label }}{{ rform.note(class="input", placeholder="e.g. body fabric for 200 tees") }}</div>
+          <div><button class="btn btn--primary btn--sm" type="submit">{{ icon('package') }} Reserve stock</button></div>
+        </form>
+        {% elif not rform.item_id.choices %}<p class="text-muted" style="font-size: 12.5px;">Add stock items under Inventory to reserve them here.</p>{% endif %}
+      </div>
+    </section>
+    {% endif %}
+  </div>
+
+  <div>
+    <section class="card">
+      <div class="card__head"><div><h2>Status &amp; shipping</h2></div></div>
+      <div class="card__body">
+        <form method="post" action="{{ url_for('orders.status', oid=order.id) }}" class="form-grid" novalidate>
+          {{ sform.hidden_tag() }}
+          {{ field(sform.status) }}{{ field(sform.courier) }}
+          {{ field(sform.tracking_no) }}{{ field(sform.note, 'Required when cancelling.') }}
+          <div class="field field--full"><button class="btn btn--primary btn--sm" type="submit">Update</button></div>
+        </form>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Customer</h2></div></div>
+      <div class="card__body">
+        {{ row('Company', order.company.name if order.company else none) }}
+        {% if order.company %}<div class="hr-row"><div class="text-muted"></div><div><a href="{{ url_for('companies.view', cid=order.company.id) }}">Open company →</a></div></div>{% endif %}
+        {{ row('Contact', order.customer.name if order.customer else none) }}
+        {% if order.customer %}<div class="hr-row"><div class="text-muted"></div><div><a href="{{ url_for('calling_customers.view', customer_id=order.customer.id) }}">Open contact (call) →</a></div></div>{% endif %}
+        {{ row('RM', order.owner.name if order.owner else none) }}
+        {{ row('Customer PO', order.customer_po) }}
+        {{ row('Ship to', ([order.ship_name, (order.ship_phone | phone) if order.ship_phone else none, order.ship_address, ([order.ship_city, order.ship_state] | select | join(', ')) ~ (' ' ~ order.ship_pincode if order.ship_pincode else '')] | select | join('\n')) or none) }}
+        {{ row('Courier', ((order.courier or '') ~ (' · ' ~ order.tracking_no if order.tracking_no else '')) or none) }}
+        {{ row('Notes (printed)', order.notes) }}
+        {{ row('Internal notes', order.internal_notes) }}
+      </div>
+    </section>
+
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Timeline</h2></div></div>
+      <div class="card__body">
+        {% for e in order.events %}
+        <div class="so-event">
+          <span class="so-event__dot so-event__dot--{{ e.kind }}"></span>
+          <div><strong>{{ e.status | label if e.kind == 'status' and e.status else e.kind | title }}</strong>{% if e.text %} — {{ e.text }}{% endif %}
+            <div class="text-muted" style="font-size: 12px;">{{ e.at.strftime('%d %b %Y, %I:%M %p') }}{{ ' · ' ~ e.user.name if e.user }}</div></div>
+        </div>
+        {% else %}<p class="text-muted">Nothing yet.</p>{% endfor %}
+      </div>
+      {% if call_access.manage and not order.payments %}
+      <div class="card__foot"><div style="margin-left: auto;">{{ post_button(url_for('orders.delete', oid=order.id), 'Delete order', 'trash', cls='btn--danger', confirm='Delete order ' ~ order.number ~ '? This cannot be undone.') }}</div></div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

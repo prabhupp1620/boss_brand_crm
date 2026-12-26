@@ -1,0 +1,89 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/pagination.html" import render as render_pagination %}
+{% from "hr/_macros.html" import empty_state %}
+{% from "calling/_macros.html" import ago %}
+
+{% block title %}Claim customers{% endblock %}
+{% block page_title %}Claim customers{% endblock %}
+{% block page_subtitle %}New website enquiries waiting for an RM — claim one to unlock the number and call{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('calling_customers.index', scope='mine') }}">{{ icon('users') }} My customers <span class="text-muted">· {{ mine }}</span></a>
+  <a class="btn btn--primary btn--sm" href="{{ url_for('calling_queue.index') }}">{{ icon('list') }} My call queue</a>
+{% endblock %}
+
+{% block content %}
+<div class="hr-tabs">
+  {% for key, text in (('', 'All'), ('lead', 'Quote requests'), ('enquiry', 'Contact enquiries'), ('account', 'Website sign-ups'), ('inbound', 'Inbound calls')) %}
+  <a class="{{ 'is-active' if source == key }}" href="{{ url_for('calling_customers.board', source=key or None, q=q or None) }}">{{ text }}</a>
+  {% endfor %}
+</div>
+
+<section class="card">
+  <form class="toolbar" method="get">
+    {% if source %}<input type="hidden" name="source" value="{{ source }}">{% endif %}
+    <div class="search">{{ icon('search') }}<input type="text" name="q" value="{{ q }}" placeholder="Search name, company, email or last digits of phone…" class="input"></div>
+    <button class="btn btn--ghost" type="submit">{{ icon('search') }} Search</button>
+    {% if q %}<a class="btn btn--ghost" href="{{ url_for('calling_customers.board', source=source or None) }}">{{ icon('x') }} Clear</a>{% endif %}
+  </form>
+
+  {% if customers %}
+  <div class="card__body card__body--flush">
+    {% for c in customers %}
+    {% set sm = summaries.get(c.id, {}) %}
+    <div class="cc-claim">
+      <div class="avatar">{{ c.initials }}</div>
+      <div class="cc-claim__main">
+        <div class="cc-claim__title">
+          <a href="{{ url_for('calling_customers.view', customer_id=c.id) }}"><strong>{{ c.name }}</strong></a>
+          {% if c.company %}<span class="text-muted">· {{ c.company }}</span>{% endif %}
+          {% if c.source == 'account' or sm.account %}<span class="badge badge--neutral">Website account</span>{% endif %}
+          {% if c.source == 'inbound' %}<span class="badge badge--warning">Called us</span>{% endif %}
+        </div>
+        <div class="cc-claim__meta text-muted">
+          <span>{{ icon('phone') }} {{ c.phone_masked or 'no phone' }}</span>
+          {% if c.city or c.state %}<span>{{ c.city or '' }}{{ ', ' if c.city and c.state }}{{ c.state or '' }}</span>{% endif %}
+          {% if c.language %}<span>Speaks {{ c.language }}</span>{% endif %}
+          <span>{{ icon('clock') }} enquired {{ ago(c.last_enquiry_at or c.first_seen_at, today) }}</span>
+        </div>
+        {% for qr in sm.leads[:2] %}
+        <div class="cc-claim__item">
+          <span class="badge badge--info">{{ qr.reference }}</span>
+          {{ qr.product_category or 'Quote request' }}{% if qr.quantity %} · {{ qr.quantity }} pcs{% elif qr.total_units %} · {{ qr.total_units }} units{% endif %}
+          {% if qr.deadline %} · needed by {{ qr.deadline.strftime('%d %b') }}{% endif %}
+          {% if qr.purpose %} · {{ qr.purpose }}{% endif %}
+        </div>
+        {% endfor %}
+        {% for e in sm.enquiries[:2] %}
+        <div class="cc-claim__item"><span class="badge badge--neutral">{{ e.reference }}</span> {{ e.message | truncate(120) }}</div>
+        {% endfor %}
+        {% set extra = (sm.leads | length) + (sm.enquiries | length) - ([sm.leads | length, 2] | min) - ([sm.enquiries | length, 2] | min) %}
+        {% if extra > 0 %}<div class="cc-claim__item text-muted">+ {{ extra }} more</div>{% endif %}
+      </div>
+      <div class="cc-claim__actions">
+        <form method="post" action="{{ url_for('calling_customers.do_claim', customer_id=c.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <button class="btn btn--primary btn--sm" type="submit">{{ icon('hand') }} Claim</button>
+        </form>
+        {% if rms %}
+        <form method="post" action="{{ url_for('calling_customers.do_assign', customer_id=c.id) }}" class="cc-assign">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <select name="owner_id" class="select" data-autosubmit aria-label="Assign to RM">
+            <option value="">Assign to…</option>
+            {% for u in rms %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}
+          </select>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {{ render_pagination(pagination, 'calling_customers.board', 'customer', q=q or None, source=source or None) }}
+  {% else %}
+    {{ empty_state('check-circle', 'Nothing waiting to be claimed', 'Every enquiry has an RM. New quote requests, contact enquiries and sign-ups from the website appear here automatically.') if not q else empty_state('search', 'No matches', 'Nobody unclaimed matches “' ~ q ~ '”.') }}
+  {% endif %}
+</section>
+{% endblock %}

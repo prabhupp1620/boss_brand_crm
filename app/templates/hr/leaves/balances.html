@@ -1,0 +1,62 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import person, empty_state %}
+
+{% block title %}Leave balances {{ year }}{% endblock %}
+{% block page_title %}Leave balances{% endblock %}
+{% block page_subtitle %}Days available per employee for {{ year }} — click a number to adjust{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--primary btn--sm" href="{{ url_for('hr_leaves.create') }}">{{ icon('plus') }} New request</a>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  <form class="toolbar" method="get">
+    <div class="search">{{ icon('search') }}<input type="text" name="q" value="{{ q }}" placeholder="Search employee…" class="input"></div>
+    <select name="department" class="select" data-autosubmit style="width: auto; min-width: 160px;">
+      <option value="">All departments</option>
+      {% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if department == d.id }}>{{ d.name }}</option>{% endfor %}
+    </select>
+    <select name="year" class="select" data-autosubmit style="width: auto; min-width: 100px;">
+      {% for y in years %}<option value="{{ y }}" {{ 'selected' if y == year }}>{{ y }}</option>{% endfor %}
+    </select>
+    <button class="btn btn--ghost" type="submit">{{ icon('search') }} Search</button>
+  </form>
+
+  {% if rows and types %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Employee</th>
+          {% for t in types %}<th style="text-align: center;" title="{{ t.name }}">{{ t.code }}<div class="text-muted" style="font-weight: 500; font-size: 11px;">{{ t.days_per_year | days }}/yr</div></th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+      {% for emp, bals in rows %}
+        <tr>
+          <td>{{ person(emp) }}</td>
+          {% for b in bals %}
+          <td style="text-align: center;">
+            <a class="hr-cell-link {{ 'is-low' if b.available <= 0 }}" href="{{ url_for('hr_leaves.allocation', emp_id=emp.id, type_id=b.type.id, year=year) }}"
+               title="Allocated {{ b.allocated | days }} · used {{ b.used | days }} · pending {{ b.pending | days }}">
+              <strong class="text-mono">{{ b.available | days }}</strong>
+              <span class="text-muted text-mono">/ {{ b.allocated | days }}{% if (emp.id, b.type.id) in overrides %}*{% endif %}</span>
+            </a>
+            {% if b.pending %}<div class="text-muted" style="font-size: 11px;">{{ b.pending | days }} pending</div>{% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card__foot"><span class="text-muted" style="font-size: 12.5px;">Available / allocated. * = custom allocation for this employee. Unpaid leave types have no balance and aren't shown.</span></div>
+  {% elif not types %}
+    {{ empty_state('tag', 'No paid leave types', 'Add leave types with a yearly quota to see balances.', url_for('hr_leave_types.create'), 'Add leave type') }}
+  {% else %}
+    {{ empty_state('users', 'No employees', 'No current employees match these filters.') }}
+  {% endif %}
+</section>
+{% endblock %}

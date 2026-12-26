@@ -1,0 +1,270 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import row, empty_state, post_button, field %}
+{% from "calling/_macros.html" import stage_badge, call_badge, direction, ago %}
+{% from "sales/_macros.html" import order_badge, pay_badge %}
+
+{% block title %}{{ c.name }}{% endblock %}
+{% block page_title %}{{ c.name }}{% endblock %}
+{% block page_subtitle %}{{ c.company or 'Customer profile' }}{% endblock %}
+
+{% block topbar_actions %}
+  {% if full %}<a class="btn btn--ghost btn--sm" href="{{ url_for('calling_customers.edit', customer_id=c.id) }}">{{ icon('edit') }} Edit</a>{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="crumbs">
+  <a href="{{ url_for('calling_customers.board') if not c.owner_id else url_for('calling_customers.index') }}">{{ 'Claim board' if not c.owner_id else 'Customers' }}</a>
+  {{ icon('chevron-right') }}<span>{{ c.name }}</span>
+</div>
+
+<!-- Header: who, owner, and the call button -->
+<section class="card cc-hero">
+  <div class="cc-hero__who">
+    <div class="avatar avatar--lg">{{ c.initials }}</div>
+    <div style="min-width: 0;">
+      <h2>{{ c.name }} {{ stage_badge(c.stage) }}</h2>
+      <div class="cc-hero__meta text-muted">
+        {% if c.organisation %}<span>{{ icon('building') }} <a href="{{ url_for('companies.view', cid=c.organisation.id) }}">{{ c.organisation.name }}</a></span>
+        {% elif c.company %}<span>{{ icon('building') }} {{ c.company }}</span>{% endif %}
+        <span>{{ icon('phone') }} {% if full %}<strong class="text-mono" style="color: var(--ink);">{{ c.phone_display or 'No phone' }}</strong>{% else %}{{ c.phone_masked or 'No phone' }}{% endif %}</span>
+        {% if c.email %}<span>{{ icon('mail') }} {% if full %}<a href="mailto:{{ c.email }}">{{ c.email }}</a>{% else %}hidden until claimed{% endif %}</span>{% endif %}
+        <span>{{ icon('user') }} {{ ('RM: ' ~ c.owner.name) if c.owner else 'Unclaimed' }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="cc-hero__call">
+    {% if not c.owner_id %}
+      <form method="post" action="{{ url_for('calling_customers.do_claim', customer_id=c.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn--primary btn--lg" type="submit">{{ icon('hand') }} Claim this customer</button>
+      </form>
+      <div class="cc-hint">Claim to see the full number and call.</div>
+    {% elif not full %}
+      <div class="cc-hint">Owned by {{ c.owner.name }}. Ask a manager to reassign.</div>
+    {% elif busy %}
+      <a class="btn btn--primary btn--lg" href="{{ url_for('calling_calls.view', call_id=busy.id) }}">{{ icon('phone-call') }} Back to live call</a>
+      <div class="cc-hint">You're on a call with {{ busy.customer.name if busy.customer else 'a customer' }}.</div>
+    {% elif not c.phone %}
+      <div class="cc-hint">No phone number — <a href="{{ url_for('calling_customers.edit', customer_id=c.id) }}">add one</a> to call.</div>
+    {% elif c.stage == 'do-not-call' %}
+      <div class="cc-hint">{{ icon('alert') }} Marked <strong>Do not call</strong>.</div>
+    {% elif not agent or not agent.is_active %}
+      <button class="btn btn--primary btn--lg" type="button" disabled>{{ icon('phone') }} Call</button>
+      <div class="cc-hint">You need a calling profile first. {% if call_access.settings %}<a href="{{ url_for('calling_settings.new_agent', user=current_user.id) }}">Set it up</a>{% else %}Ask an admin to add you under Numbers &amp; agents.{% endif %}</div>
+    {% else %}
+      <form method="post" action="{{ url_for('calling_customers.call', customer_id=c.id) }}" class="cc-callform">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if numbers | length > 1 %}
+        <select name="cli_id" class="select" title="Caller ID the customer will see" aria-label="Caller ID">
+          {% for n in numbers %}<option value="{{ n.id }}" {{ 'selected' if (agent.cli_id and agent.cli_id == n.id) or (not agent.cli_id and n.is_default) }}>{{ n.label }} · {{ n.display }}</option>{% endfor %}
+        </select>
+        {% endif %}
+        <button class="btn btn--primary btn--lg cc-callbtn" type="submit">{{ icon('phone') }} Call {{ c.phone_display }}</button>
+      </form>
+      <div class="cc-hint">Your phone ({{ (agent.agent_number | phone) }}) rings first, then {{ c.name.split(' ')[0] }}.{% if simulator %} <span class="badge badge--warning">Simulator</span>{% endif %}</div>
+    {% endif %}
+  </div>
+</section>
+
+<div class="stat-grid" style="margin-top: 18px;">
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Calls</div><div class="stat__value text-mono">{{ stats.calls }}</div>
+    <div class="stat__delta">{{ stats.connected }} connected</div></div>
+    <div class="stat__icon stat__icon--indigo">{{ icon('phone') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Talk time</div><div class="stat__value text-mono">{{ stats.talk | duration }}</div>
+    <div class="stat__delta">Last call {{ ago(c.last_call_at, today) }}</div></div>
+    <div class="stat__icon stat__icon--emerald">{{ icon('clock') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Quotes</div><div class="stat__value text-mono">{{ quotes | length }}</div>
+    <div class="stat__delta">{{ stats.won }} won · {{ enquiries | length }} enquir{{ 'y' if enquiries | length == 1 else 'ies' }}</div></div>
+    <div class="stat__icon stat__icon--amber">{{ icon('file-text') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Quoted value</div><div class="stat__value text-mono" style="font-size: 22px;">{{ stats.quoted | inr }}</div>
+    <div class="stat__delta">Across all quotes</div></div>
+    <div class="stat__icon stat__icon--rose">{{ icon('wallet') }}</div></div></div>
+</div>
+
+<div class="grid-2">
+  <div>
+    {% if orders %}
+    <section class="card" style="margin-bottom: 18px;">
+      <div class="card__head"><div><h2>Orders</h2><p>Confirmed orders for this contact</p></div>
+        {% if full %}<div class="card__actions"><a class="btn btn--ghost btn--sm" href="{{ url_for('orders.create', customer=c.id) }}">{{ icon('plus') }} New order</a></div>{% endif %}</div>
+      <div class="card__body card__body--flush table-wrap">
+        <table class="table">
+          <tbody>
+          {% for o in orders %}
+            <tr>
+              <td><a href="{{ url_for('orders.view', oid=o.id) }}"><strong class="text-mono">{{ o.number }}</strong></a><div class="text-muted" style="font-size: 12px;">{{ o.order_date.strftime('%d %b %Y') }} · {{ o.units }} units</div></td>
+              <td>{{ order_badge(o) }}</td>
+              <td class="text-mono" style="text-align: right;">{{ o.total | inr }}</td>
+              <td>{{ pay_badge(o) }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% endif %}
+
+    <section class="card">
+      <div class="card__head"><div><h2>Quote requests</h2><p>From the website, newest first — turn a won quote into an order</p></div>
+        {% if full and not orders %}<div class="card__actions"><a class="btn btn--ghost btn--sm" href="{{ url_for('orders.create', customer=c.id) }}">{{ icon('plus') }} New order</a></div>{% endif %}</div>
+      {% if quotes %}
+      <div class="card__body">
+        {% for qr in quotes %}
+        <div class="cc-quote">
+          <div class="cc-quote__head">
+            <a href="{{ url_for('leads.view', lead_id=qr.id) }}"><strong>{{ qr.reference }}</strong></a>
+            {% set qt = {'new':'info','in-review':'warning','quoted':'info','won':'success','lost':'neutral','spam':'neutral'} %}
+            <span class="badge badge--{{ qt.get(qr.status, 'neutral') }}">{{ 'Order (won)' if qr.status == 'won' else qr.status_label }}</span>
+            <span class="text-muted">{{ qr.created_at.strftime('%d %b %Y') }}</span>
+            <span style="margin-left: auto;" class="text-mono"><strong>{{ qr.quoted_total | inr if qr.quoted_total is not none else '' }}</strong></span>
+            {% if qr.id in ordered %}<span class="badge badge--success">Ordered</span>
+            {% elif full %}{{ post_button(url_for('orders.from_quote', lead_id=qr.id), 'Create order', 'cart', confirm='Turn ' ~ qr.reference ~ ' into an order?') }}{% endif %}
+          </div>
+          <div class="cc-quote__meta text-muted">
+            {{ qr.product_category or '' }}{% if qr.quantity %} · {{ qr.quantity }} pcs asked{% endif %}
+            {% if qr.total_units %} · {{ qr.total_units }} units in basket{% endif %}
+            {% if qr.deadline %} · needed by {{ qr.deadline.strftime('%d %b %Y') }}{% endif %}
+            {% if qr.destination %} · ship to {{ qr.destination }}{% endif %}
+            {% if qr.branding_labels %} · {{ qr.branding_labels | join(', ') }}{% endif %}
+          </div>
+          {% if qr.lines %}
+          <table class="table cc-lines">
+            <tbody>
+            {% for ln in qr.lines %}
+              <tr>
+                <td>{% if ln.colour_hex %}<span class="cc-swatch" style="background: {{ ln.colour_hex }};"></span>{% endif %}{{ ln.product_name or ln.product_slug }}{% if ln.colour_name %} <span class="text-muted">· {{ ln.colour_name }}</span>{% endif %}
+                  {% if ln.sizes %}<div class="text-muted" style="font-size: 12px;">{% for s in ln.sizes %}{{ s.size_label }}×{{ s.units }}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}</td>
+                <td class="text-mono" style="text-align: right;">{{ ln.line_units }} units</td>
+                <td class="text-mono" style="text-align: right;">{{ (ln.quoted_unit_price | inr) ~ ' each' if ln.quoted_unit_price is not none else '' }}</td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+          {% endif %}
+          {% if qr.notes %}<div class="cc-quote__note">{{ qr.notes }}</div>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+        <div class="card__body"><p class="text-muted">No quote requests yet. Quotes from the website (matched by phone or email) appear here.</p></div>
+      {% endif %}
+    </section>
+
+    <!-- Calls -->
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Call history</h2><p>Every call with this customer, with recordings</p></div></div>
+      {% if calls %}
+      <div class="card__body">
+        {% for call in calls %}
+        <div class="cc-callrow">
+          {{ direction(call) }}
+          <div class="cc-callrow__main">
+            <div><a href="{{ url_for('calling_calls.view', call_id=call.id) }}"><strong>{{ call.started_at.strftime('%d %b %Y, %I:%M %p') }}</strong></a>
+              {{ call_badge(call) }}{% if call.outcome %} <span class="badge badge--neutral">{{ call.outcome | label }}</span>{% endif %}</div>
+            <div class="text-muted" style="font-size: 12.5px;">{{ call.user.name if call.user else 'Unknown RM' }}{% if call.talk_sec %} · talked {{ call.talk_sec | duration }}{% endif %}{% if call.cli_number %} · shown {{ (call.cli_number | phone) }}{% endif %}</div>
+            {% if call.notes %}<div class="cc-callrow__notes">{{ call.notes }}</div>{% endif %}
+            {% if call.recording_url and full %}<audio controls preload="none" src="{{ url_for('calling_calls.recording', call_id=call.id) }}"></audio>{% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+        <div class="card__body"><p class="text-muted">No calls yet.</p></div>
+      {% endif %}
+    </section>
+
+    {% if enquiries %}
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Contact enquiries</h2><p>Messages from the website contact form</p></div></div>
+      <div class="card__body">
+        {% for e in enquiries %}
+        <div class="hr-list-row">
+          <div><a href="{{ url_for('contacts.view', contact_id=e.id) }}"><strong>{{ e.reference }}</strong></a> <span class="text-muted">· {{ e.created_at.strftime('%d %b %Y') }} · {{ e.topic_display }}</span></div>
+          <div style="white-space: pre-line; margin-top: 4px;">{{ e.message }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+  </div>
+
+  <div>
+    <!-- Follow-ups -->
+    <section class="card">
+      <div class="card__head"><div><h2>Follow-ups</h2><p>Callbacks and reminders</p></div></div>
+      <div class="card__body">
+        {% if full and c.stage != 'do-not-call' %}
+        <form method="post" action="{{ url_for('calling_customers.add_followup', customer_id=c.id) }}" class="cc-fuform">
+          {{ fform.hidden_tag() }}
+          {{ fform.due_at(class="input") }}
+          {{ fform.kind(class="select") }}
+          {{ fform.note(class="input", placeholder="What to talk about…") }}
+          <button class="btn btn--ghost btn--sm" type="submit">{{ icon('plus') }} Add</button>
+        </form>
+        {% endif %}
+        {% for f in followups %}
+        <div class="hr-list-row hr-list-row--split {{ 'cc-muted' if f.status != 'open' }}">
+          <div>
+            <strong class="{{ 'text-danger' if f.status == 'open' and f.due_at < today }}">{{ f.due_at.strftime('%d %b, %I:%M %p') }}</strong>
+            <span class="badge badge--{{ 'danger' if f.kind == 'missed-call' else 'neutral' }}">{{ f.kind_label }}</span>
+            {% if f.status != 'open' %}<span class="badge badge--{{ 'success' if f.status == 'done' else 'neutral' }}">{{ f.status | title }}</span>{% endif %}
+            {% if f.note %}<div class="text-muted" style="font-size: 12.5px;">{{ f.note }}</div>{% endif %}
+          </div>
+          {% if f.status == 'open' and full %}
+          <div style="display: flex; gap: 4px;">
+            {{ post_button(url_for('calling_followups.done', fid=f.id), 'Done', 'check', next=request.path) }}
+          </div>
+          {% endif %}
+        </div>
+        {% else %}
+          <p class="text-muted">No follow-ups.</p>
+        {% endfor %}
+      </div>
+    </section>
+
+    <!-- Details -->
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Details</h2></div></div>
+      <div class="card__body">
+        {{ row('City / state', ((c.city or '') ~ (', ' if c.city and c.state else '') ~ (c.state or '')) or none) }}
+        {{ row('Language', c.language) }}
+        {{ row('Came from', c.source | label) }}
+        {{ row('First seen', c.first_seen_at.strftime('%d %b %Y')) }}
+        {{ row('Last enquiry', c.last_enquiry_at.strftime('%d %b %Y, %I:%M %p') if c.last_enquiry_at else none) }}
+        {{ row('Claimed', (c.claimed_at.strftime('%d %b %Y') ~ ' by ' ~ c.owner.name) if c.claimed_at and c.owner else none) }}
+        {% for a in accounts %}{{ row('Website account', a.email if not a.email.endswith('.invalid') else 'WhatsApp sign-in · ' ~ (a.phone or '')) }}{% endfor %}
+        {{ row('Notes', c.notes) }}
+      </div>
+    </section>
+
+    {% if full or call_access.manage %}
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Ownership</h2></div></div>
+      <div class="card__body" style="display: flex; flex-direction: column; gap: 10px;">
+        {% if rms %}
+        <form method="post" action="{{ url_for('calling_customers.do_assign', customer_id=c.id) }}" style="display: flex; gap: 8px;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <select name="owner_id" class="select">
+            <option value="0">— unassigned (back to claim board) —</option>
+            {% for u in rms %}<option value="{{ u.id }}" {{ 'selected' if c.owner_id == u.id }}>{{ u.name }}</option>{% endfor %}
+          </select>
+          <button class="btn btn--ghost btn--sm" type="submit">Assign</button>
+        </form>
+        {% endif %}
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          {% if c.owner_id and full %}{{ post_button(url_for('calling_customers.release', customer_id=c.id), 'Release to claim board', 'refresh', confirm='Release ' ~ c.name ~ '? Any RM can then claim them.') }}{% endif %}
+          {% if full %}{{ post_button(url_for('calling_customers.toggle_dnc', customer_id=c.id), 'Allow calls again' if c.stage == 'do-not-call' else 'Mark do not call', 'alert', cls='btn--danger' if c.stage != 'do-not-call' else 'btn--ghost', confirm=None if c.stage == 'do-not-call' else 'Mark ' ~ c.name ~ ' as Do not call? Open follow-ups will be cancelled.') }}{% endif %}
+          {% if call_access.manage and c.source not in ('lead', 'enquiry', 'account') %}{{ post_button(url_for('calling_customers.delete', customer_id=c.id), 'Delete', 'trash', cls='btn--danger', confirm='Delete ' ~ c.name ~ '? Calls stay in the call log.') }}{% endif %}
+        </div>
+      </div>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

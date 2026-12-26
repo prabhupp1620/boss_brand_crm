@@ -65,6 +65,44 @@
           </div>
         </div>
 
+        <div class="form-divider"></div>
+
+        {# Qualifiers the buyer answers on the public quote form. Blank on
+           every enquiry taken before November 2026, and still optional on
+           the form, so none of these is required here either. #}
+        <div class="form-grid">
+          <div class="field {{ 'field--error' if form.product_category.errors }}">
+            {{ form.product_category.label }}
+            {{ form.product_category(class="input") }}
+            {% for e in form.product_category.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="field {{ 'field--error' if form.quantity.errors }}">
+            {{ form.quantity.label }}
+            {{ form.quantity(class="input", type="number", min="1") }}
+            {% for e in form.quantity.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="field field--full {{ 'field--error' if form.purpose.errors }}">
+            {{ form.purpose.label }}
+            {{ form.purpose(class="input") }}
+            {% for e in form.purpose.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="field {{ 'field--error' if form.state.errors }}">
+            {{ form.state.label }}
+            {{ form.state(class="input") }}
+            {% for e in form.state.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="field {{ 'field--error' if form.city.errors }}">
+            {{ form.city.label }}
+            {{ form.city(class="input") }}
+            {% for e in form.city.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+          </div>
+          <div class="field {{ 'field--error' if form.language.errors }}">
+            {{ form.language.label }}
+            {{ form.language(class="input") }}
+            {% for e in form.language.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+          </div>
+        </div>
+
         <div class="field field--full {{ 'field--error' if form.notes.errors }}">
           {{ form.notes.label }}
           {{ form.notes(class="input", rows="3") }}

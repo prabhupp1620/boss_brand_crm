@@ -1,0 +1,47 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import status_badge, empty_state %}
+
+{% block title %}Payroll{% endblock %}
+{% block page_title %}Payroll{% endblock %}
+{% block page_subtitle %}Monthly payroll runs and payslips{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--primary btn--sm" href="{{ url_for('hr_payroll.create') }}">{{ icon('plus') }} Run payroll</a>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  {% if runs %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th>Month</th><th>Employees</th><th>Gross</th><th>Deductions</th><th>Net pay</th><th>Status</th><th style="text-align: right;">Actions</th></tr></thead>
+      <tbody>
+      {% for r in runs %}
+        <tr>
+          <td><a href="{{ url_for('hr_payroll.view', run_id=r.id) }}"><strong>{{ r.period_label }}</strong></a>
+            {% if r.note %}<div class="text-muted" style="font-size: 12px;">{{ r.note }}</div>{% endif %}</td>
+          <td class="text-mono">{{ r.payslips | length }}</td>
+          <td class="text-mono">{{ r.total('gross') | inr }}</td>
+          <td class="text-mono text-muted">{{ r.total('total_deductions') | inr }}</td>
+          <td class="text-mono"><strong>{{ r.total('net_pay') | inr }}</strong></td>
+          <td>{{ status_badge(r.status) }}
+            {% if r.paid_at %}<div class="text-muted" style="font-size: 12px;">{{ r.paid_at.strftime('%d %b %Y') }}</div>{% endif %}</td>
+          <td class="cell-actions">
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_payroll.view', run_id=r.id) }}">{{ icon('eye') }} Open</a>
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_payroll.export', run_id=r.id) }}" title="Download CSV">{{ icon('download') }}</a>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    {{ empty_state('wallet', 'No payroll yet', 'Run payroll for a month to generate payslips from salary, leave and attendance.', url_for('hr_payroll.create'), 'Run payroll') }}
+  {% endif %}
+</section>
+
+<p class="text-muted" style="font-size: 12.5px; margin-top: 12px;">
+  Flow: <strong>Draft</strong> (adjust payslips, regenerate) → <strong>Processed</strong> (locked, ready to pay) → <strong>Paid</strong>.
+</p>
+{% endblock %}

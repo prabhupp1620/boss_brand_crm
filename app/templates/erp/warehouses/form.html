@@ -1,0 +1,24 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import field %}
+
+{% block title %}{{ 'Edit ' ~ warehouse.code if warehouse else 'New warehouse' }}{% endblock %}
+{% block page_title %}{{ 'Edit ' ~ warehouse.code if warehouse else 'New warehouse' }}{% endblock %}
+
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('erp_warehouses.index') }}">Warehouses</a>{{ icon('chevron-right') }}<span>{{ 'Edit' if warehouse else 'New' }}</span></div>
+<form method="post" novalidate style="max-width: 720px;">
+  {{ form.hidden_tag() }}
+  <section class="card">
+    <div class="card__body"><div class="form-grid">
+      {{ field(form.code, 'Short code shown in stock lists, e.g. BLR-MAIN.') }}{{ field(form.name) }}
+      {{ field(form.address) }}{{ field(form.notes, full=True) }}
+      {{ field(form.is_default, 'New purchase orders and opening stock go here.') }}{{ field(form.is_active) }}
+    </div></div>
+    <div class="card__foot">
+      <a class="btn btn--ghost" href="{{ url_for('erp_warehouses.index') }}">Cancel</a>
+      <div style="margin-left: auto;">{{ form.submit(class="btn btn--primary") }}</div>
+    </div>
+  </section>
+</form>
+{% endblock %}

@@ -1,0 +1,133 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import row, post_button %}
+{% from "erp/_macros.html" import po_badge, bill_badge %}
+
+{% block title %}{{ po.number }}{% endblock %}
+{% block page_title %}Purchase order {{ po.number }}{% endblock %}
+{% block page_subtitle %}{{ po.supplier.name }} · {{ po.order_date.strftime('%d %b %Y') }}{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('erp_pos.print_view', po_id=po.id) }}" target="_blank">{{ icon('printer') }} Print PO</a>
+  {% if po.editable %}<a class="btn btn--ghost btn--sm" href="{{ url_for('erp_pos.edit', po_id=po.id) }}">{{ icon('edit') }} Edit</a>{% endif %}
+  {% if po.status in ('sent', 'partial') %}<a class="btn btn--primary btn--sm" href="{{ url_for('erp_receipts.create', po_id=po.id) }}">{{ icon('truck') }} Receive goods</a>{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('erp_pos.index') }}">Purchase orders</a>{{ icon('chevron-right') }}<span>{{ po.number }}</span></div>
+
+{% if po.status == 'draft' %}
+<div class="cc-alert" style="background: var(--brand-soft); color: inherit;">{{ icon('file-text') }} Draft — print it or send it to {{ po.supplier.name }}, then mark it sent so goods can be received.
+  {% if erp_access.manage %}<span style="margin-left: auto;">{{ post_button(url_for('erp_pos.send', po_id=po.id), 'Mark as sent', 'check', cls='btn--primary') }}</span>{% else %}<span class="text-muted" style="margin-left: auto;">A manager marks it sent.</span>{% endif %}</div>
+{% elif po.status == 'cancelled' %}
+<div class="cc-alert">{{ icon('alert') }} Cancelled{% if po.cancel_reason %} — {{ po.cancel_reason }}{% endif %}</div>
+{% endif %}
+
+<div class="stat-grid">
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">PO total</div><div class="stat__value text-mono" style="font-size: 22px;">{{ po.total | inr }}</div>
+    <div class="stat__delta">{{ po.lines | length }} line{{ '' if po.lines | length == 1 else 's' }} · GST {{ po.tax_total | inr }}</div></div>
+    <div class="stat__icon stat__icon--indigo">{{ icon('cart') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Status</div><div class="stat__value" style="font-size: 18px;">{{ po_badge(po) }}</div>
+    <div class="stat__delta">{{ po.received_pct }}% received · {{ po.receipts | length }} GRN{{ '' if po.receipts | length == 1 else 's' }}</div></div>
+    <div class="stat__icon stat__icon--emerald">{{ icon('truck') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Expected</div><div class="stat__value {{ 'text-danger' if po.is_late }}" style="font-size: 20px;">{{ po.expected_date.strftime('%d %b %Y') if po.expected_date else '—' }}</div>
+    <div class="stat__delta">into {{ po.warehouse.code }} · {{ po.warehouse.name }}</div></div>
+    <div class="stat__icon stat__icon--amber">{{ icon('calendar') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    {% set billed = po.bills | sum(attribute='total') %}
+    <div class="stat__label">Billed</div><div class="stat__value text-mono" style="font-size: 22px;">{{ billed | inr }}</div>
+    <div class="stat__delta">{{ po.bills | length }} bill{{ '' if po.bills | length == 1 else 's' }}</div></div>
+    <div class="stat__icon stat__icon--rose">{{ icon('wallet') }}</div></div></div>
+</div>
+
+<div class="grid-2" style="margin-top: 18px;">
+  <div>
+    <section class="card">
+      <div class="card__head"><div><h2>Lines</h2></div></div>
+      <div class="card__body card__body--flush table-wrap">
+        <table class="table">
+          <thead><tr><th>Item</th><th style="text-align: right;">Ordered</th><th style="text-align: right;">Received</th><th style="text-align: right;">Rate</th><th style="text-align: right;">GST</th><th style="text-align: right;">Amount</th></tr></thead>
+          <tbody>
+          {% for l in po.lines %}
+            <tr>
+              <td>{% if l.item %}<a href="{{ url_for('erp_items.view', item_id=l.item.id) }}" class="text-mono"><strong>{{ l.item.sku }}</strong></a><div class="text-muted" style="font-size: 12.5px;">{{ l.description }}</div>
+                  {% else %}<strong>{{ l.description }}</strong><div class="text-muted" style="font-size: 12.5px;">Service — not stocked</div>{% endif %}</td>
+              <td class="text-mono" style="text-align: right;">{{ l.quantity | qty }} <span class="text-muted">{{ l.unit }}</span></td>
+              <td class="text-mono" style="text-align: right;" class="{{ 'text-success' if l.pending == 0 }}">{{ l.received | qty }}{% if l.pending > 0 and po.status not in ('draft', 'cancelled') %}<div class="text-muted" style="font-size: 12px;">{{ l.pending | qty }} to come</div>{% endif %}</td>
+              <td class="text-mono" style="text-align: right;">{{ l.unit_price | inr }}</td>
+              <td class="text-mono" style="text-align: right;">{{ '%g' | format(l.gst_rate | float) }}%</td>
+              <td class="text-mono" style="text-align: right;">{{ l.amount | inr }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+          <tfoot>
+            <tr><td colspan="5" style="text-align: right;">Subtotal</td><td class="text-mono" style="text-align: right;">{{ po.subtotal | inr }}</td></tr>
+            {% for rate, taxable, cgst, sgst, igst in breakup if rate > 0 %}
+            <tr><td colspan="5" style="text-align: right;" class="text-muted">{% if intra %}CGST {{ '%g' | format(rate / 2) }}% + SGST {{ '%g' | format(rate / 2) }}%{% else %}IGST {{ '%g' | format(rate) }}%{% endif %} on {{ taxable | inr }}</td>
+              <td class="text-mono" style="text-align: right;">{{ (cgst + sgst + igst) | inr }}</td></tr>
+            {% endfor %}
+            {% if po.shipping_charge > 0 %}<tr><td colspan="5" style="text-align: right;">Freight</td><td class="text-mono" style="text-align: right;">{{ po.shipping_charge | inr }}</td></tr>{% endif %}
+            <tr><td colspan="5" style="text-align: right;"><strong>Total</strong></td><td class="text-mono" style="text-align: right;"><strong>{{ po.total | inr }}</strong></td></tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Goods receipts</h2></div>
+        {% if po.status in ('sent', 'partial') %}<a class="btn btn--ghost btn--sm" href="{{ url_for('erp_receipts.create', po_id=po.id) }}">{{ icon('plus') }} Receive</a>{% endif %}</div>
+      <div class="card__body">
+        {% for g in po.receipts %}
+        <div class="hr-list-row hr-list-row--split">
+          <div><a href="{{ url_for('erp_receipts.view', rid=g.id) }}" class="text-mono"><strong>{{ g.number }}</strong></a>
+            <span class="text-muted">· {{ g.received_on.strftime('%d %b %Y') }} · {{ g.warehouse.code }}{% if g.supplier_invoice_no %} · inv {{ g.supplier_invoice_no }}{% endif %}</span></div>
+          <div>{% if g.bill %}<a href="{{ url_for('erp_bills.view', bid=g.bill.id) }}">{{ bill_badge(g.bill) }}</a>{% else %}<span class="badge badge--warning">Not billed</span>{% endif %}
+            <span class="text-mono">{{ g.value | inr }}</span></div>
+        </div>
+        {% else %}<p class="text-muted">Nothing received yet.</p>{% endfor %}
+      </div>
+    </section>
+  </div>
+
+  <div>
+    <section class="card">
+      <div class="card__head"><div><h2>Details</h2></div></div>
+      <div class="card__body">
+        <div class="hr-row"><div class="text-muted">Supplier</div><div><a href="{{ url_for('erp_suppliers.view', sid=po.supplier.id) }}">{{ po.supplier.name }}</a></div></div>
+        {{ row('Supplier GSTIN', po.supplier.gstin, mono=True) }}
+        {{ row('Deliver to', po.warehouse.code ~ ' · ' ~ po.warehouse.name) }}
+        {% if po.sales_order %}<div class="hr-row"><div class="text-muted">For sales order</div><div><a href="{{ url_for('orders.view', oid=po.sales_order.id) }}">{{ po.sales_order.number }}</a></div></div>{% endif %}
+        {{ row('Sent', po.sent_at.strftime('%d %b %Y, %I:%M %p') if po.sent_at else none) }}
+        {{ row('Raised by', po.created_by.name if po.created_by else none) }}
+        {{ row('Notes (printed)', po.notes) }}
+        {{ row('Internal notes', po.internal_notes) }}
+      </div>
+    </section>
+
+    {% if erp_access.manage and po.status != 'cancelled' %}
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Actions</h2></div></div>
+      <div class="card__body erp-actions">
+        {% if po.status in ('partial', 'received') %}
+        <div>{{ post_button(url_for('erp_pos.close', po_id=po.id), 'Close PO', 'check', confirm='Close ' ~ po.number ~ '? Anything still pending will no longer be expected.') }}
+          <div class="field__hint">Short-close when the rest isn't coming.</div></div>
+        {% elif po.status == 'closed' %}
+        <div>{{ post_button(url_for('erp_pos.reopen', po_id=po.id), 'Reopen PO', 'refresh') }}</div>
+        {% endif %}
+        {% if not po.receipts %}
+        <form method="post" action="{{ url_for('erp_pos.cancel', po_id=po.id) }}" data-confirm="Cancel {{ po.number }}?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="field field--full"><label>Cancel — reason</label><input class="input" name="reason" placeholder="e.g. supplier can't meet the date"></div>
+          <div><button class="btn btn--danger btn--sm" type="submit">{{ icon('x') }} Cancel PO</button></div>
+        </form>
+        {% endif %}
+        {% if po.status == 'draft' %}<div>{{ post_button(url_for('erp_pos.delete', po_id=po.id), 'Delete draft', 'trash', cls='btn--danger', confirm='Delete draft ' ~ po.number ~ '?') }}</div>{% endif %}
+      </div>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/pagination.html" import render as render_pagination %}
+{% from "hr/_macros.html" import empty_state %}
+{% from "erp/_macros.html" import item_cell, stock_cell %}
+
+{% block title %}Stock items{% endblock %}
+{% block page_title %}Stock items{% endblock %}
+{% block page_subtitle %}Blanks, fabric, trims and packaging — what you buy and keep in stock{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('erp_items.export', **args) }}">{{ icon('download') }} CSV</a>
+  <a class="btn btn--primary btn--sm" href="{{ url_for('erp_items.create') }}">{{ icon('plus') }} New item</a>
+{% endblock %}
+
+{% block content %}
+<div class="hr-tabs">
+  <a class="{{ 'is-active' if not f.kind and not f.show }}" href="{{ url_for('erp_items.index') }}">All <span>{{ counts.values() | sum }}</span></a>
+  {% for k, t in kinds.items() if counts.get(k) %}
+  <a class="{{ 'is-active' if f.kind == k and not f.show }}" href="{{ url_for('erp_items.index', kind=k) }}">{{ t }} <span>{{ counts.get(k, 0) }}</span></a>
+  {% endfor %}
+  <a class="{{ 'is-active' if f.show == 'low' }}" href="{{ url_for('erp_items.index', show='low') }}" style="color: var(--danger);">Low stock <span>{{ erp_low_stock }}</span></a>
+  <a class="{{ 'is-active' if f.show == 'inactive' }}" href="{{ url_for('erp_items.index', show='inactive') }}">Inactive</a>
+</div>
+
+<section class="card">
+  <form class="toolbar" method="get">
+    {% if f.show %}<input type="hidden" name="show" value="{{ f.show }}">{% endif %}
+    {% if f.kind %}<input type="hidden" name="kind" value="{{ f.kind }}">{% endif %}
+    <div class="search">{{ icon('search') }}<input type="text" name="q" value="{{ f.q }}" placeholder="SKU, name, colour, size, HSN…" class="input"></div>
+    <select name="supplier" class="select" data-autosubmit style="width: auto; min-width: 150px;">
+      <option value="">Any supplier</option>
+      {% for s in suppliers %}<option value="{{ s.id }}" {{ 'selected' if f.supplier == s.id }}>{{ s.name }}</option>{% endfor %}
+    </select>
+    <button class="btn btn--ghost" type="submit">{{ icon('search') }} Filter</button>
+    {% if args %}<a class="btn btn--ghost" href="{{ url_for('erp_items.index') }}">{{ icon('x') }} Clear</a>{% endif %}
+  </form>
+
+  {% if items %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th>Item</th><th>Type</th><th style="text-align: right;">On hand</th><th style="text-align: right;">Reserved</th><th style="text-align: right;">Free</th><th style="text-align: right;">Avg cost</th><th style="text-align: right;">Value</th><th>Supplier</th></tr></thead>
+      <tbody>
+      {% for i in items %}
+        <tr>
+          <td>{{ item_cell(i) }}</td>
+          <td>{{ i.kind_label }}</td>
+          <td class="text-mono" style="text-align: right;">{{ i.on_hand | qty }} <span class="text-muted">{{ i.unit }}</span></td>
+          <td class="text-mono" style="text-align: right;">{{ i.reserved | qty if i.reserved else '—' }}</td>
+          <td style="text-align: right;">{{ stock_cell(i) }}</td>
+          <td class="text-mono" style="text-align: right;">{{ i.avg_cost | inr }}</td>
+          <td class="text-mono" style="text-align: right;">{{ i.stock_value | inr }}</td>
+          <td>{{ i.supplier.name if i.supplier else '—' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pagination %}{{ render_pagination(pagination, 'erp_items.index', 'item', **args) }}{% endif %}
+  {% else %}
+    {{ empty_state('package', 'No items here', 'Add the blanks, fabric and packaging you keep in stock — with opening quantities.' if not args else 'Nothing matches these filters.', url_for('erp_items.create'), 'New item') }}
+  {% endif %}
+</section>
+{% endblock %}

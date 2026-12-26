@@ -1,0 +1,55 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/pagination.html" import render as render_pagination %}
+{% from "hr/_macros.html" import empty_state %}
+
+{% block title %}Suppliers{% endblock %}
+{% block page_title %}Suppliers{% endblock %}
+{% block page_subtitle %}Blank mills, fabric houses, printers, embroiderers and packaging vendors{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('erp_suppliers.export', **args) }}">{{ icon('download') }} CSV</a>
+  <a class="btn btn--primary btn--sm" href="{{ url_for('erp_suppliers.create') }}">{{ icon('plus') }} New supplier</a>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  <form class="toolbar" method="get">
+    <div class="search">{{ icon('search') }}<input type="text" name="q" value="{{ f.q }}" placeholder="Name, contact, phone, GSTIN, city…" class="input"></div>
+    <select name="category" class="select" data-autosubmit style="width: auto;">
+      <option value="">Everything</option>
+      {% for c in categories %}<option value="{{ c }}" {{ 'selected' if f.category == c }}>{{ c | title }}</option>{% endfor %}
+    </select>
+    <select name="show" class="select" data-autosubmit style="width: auto;">
+      <option value="">Active</option><option value="inactive" {{ 'selected' if f.show == 'inactive' }}>Inactive</option>
+    </select>
+    <button class="btn btn--ghost" type="submit">{{ icon('search') }} Filter</button>
+    {% if args %}<a class="btn btn--ghost" href="{{ url_for('erp_suppliers.index') }}">{{ icon('x') }} Clear</a>{% endif %}
+  </form>
+  {% if suppliers %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th>Supplier</th><th>Supplies</th><th>Contact</th><th>Location</th><th>Terms</th><th style="text-align: right;">Open POs</th><th style="text-align: right;">Payable</th></tr></thead>
+      <tbody>
+      {% for s in suppliers %}
+        <tr>
+          <td><div class="cell-user"><div class="avatar avatar--sm">{{ s.initials }}</div><div>
+            <a href="{{ url_for('erp_suppliers.view', sid=s.id) }}"><strong>{{ s.name }}</strong></a>
+            {% if s.gstin %}<span class="text-mono">{{ s.gstin }}</span>{% endif %}</div></div></td>
+          <td>{{ s.category | title }}</td>
+          <td>{{ s.contact_person or '—' }}{% if s.phone %}<div class="text-muted" style="font-size: 12px;">{{ s.phone | phone }}</div>{% endif %}</td>
+          <td>{{ s.location or '—' }}</td>
+          <td>{{ s.payment_terms_days }} days</td>
+          <td class="text-mono" style="text-align: right;">{{ open_pos.get(s.id, 0) or '—' }}</td>
+          <td class="text-mono" style="text-align: right;">{% set b = balances.get(s.id) or 0 %}{{ b | inr if b > 0 else '—' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ render_pagination(pagination, 'erp_suppliers.index', 'supplier', **args) }}
+  {% else %}
+    {{ empty_state('truck', 'No suppliers', 'Add the vendors you buy blanks, fabric, printing and packaging from.' if not args else 'Nothing matches these filters.', url_for('erp_suppliers.create'), 'New supplier') }}
+  {% endif %}
+</section>
+{% endblock %}

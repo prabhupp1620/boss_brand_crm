@@ -1,0 +1,53 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import empty_state %}
+{% from "erp/_macros.html" import item_cell, stock_cell %}
+
+{% block title %}Stock levels{% endblock %}
+{% block page_title %}Stock levels{% endblock %}
+{% block page_subtitle %}{{ totals['items'] }} item{{ '' if totals['items'] == 1 else 's' }} · {{ totals.value | inr }} at average cost{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('erp_stock.levels', format='csv', **args) }}">{{ icon('download') }} CSV</a>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  <form class="toolbar" method="get">
+    <div class="search">{{ icon('search') }}<input type="text" name="q" value="{{ f.q }}" placeholder="SKU, name or colour…" class="input"></div>
+    <select name="kind" class="select" data-autosubmit style="width: auto;">
+      <option value="">All types</option>
+      {% for k, t in kinds.items() %}<option value="{{ k }}" {{ 'selected' if f.kind == k }}>{{ t }}</option>{% endfor %}
+    </select>
+    <select name="nonzero" class="select" data-autosubmit style="width: auto;">
+      <option value="1" {{ 'selected' if f.nonzero == '1' }}>Items with stock</option>
+      <option value="0" {{ 'selected' if f.nonzero == '0' }}>All active items</option>
+    </select>
+    <button class="btn btn--ghost" type="submit">{{ icon('search') }} Filter</button>
+  </form>
+  {% if items %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table erp-grid">
+      <thead><tr><th>Item</th>{% for w in warehouses %}<th class="erp-wh" title="{{ w.name }}">{{ w.code }}</th>{% endfor %}<th class="erp-wh">On hand</th><th class="erp-wh">Reserved</th><th class="erp-wh">Free</th><th class="erp-wh">Value</th></tr></thead>
+      <tbody>
+      {% for i in items %}
+        <tr>
+          <td>{{ item_cell(i) }}</td>
+          {% for w in warehouses %}{% set l = grid.get((i.id, w.id)) %}
+          <td class="erp-wh text-mono {{ 'text-muted' if not l or not l.on_hand }}">{{ (l.on_hand if l else 0) | qty }}</td>
+          {% endfor %}
+          <td class="erp-wh text-mono"><strong>{{ i.on_hand | qty }}</strong> <span class="text-muted">{{ i.unit }}</span></td>
+          <td class="erp-wh text-mono">{{ i.reserved | qty if i.reserved else '—' }}</td>
+          <td class="erp-wh">{{ stock_cell(i) }}</td>
+          <td class="erp-wh text-mono">{{ i.stock_value | inr }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+      <tfoot><tr><td colspan="{{ warehouses | length + 4 }}" style="text-align: right;"><strong>Total value</strong></td><td class="erp-wh text-mono"><strong>{{ totals.value | inr }}</strong></td></tr></tfoot>
+    </table>
+  </div>
+  {% else %}
+    {{ empty_state('package', 'No stock recorded', 'Add items with their opening stock, or receive goods against a purchase order.', url_for('erp_items.create'), 'New item') }}
+  {% endif %}
+</section>
+{% endblock %}

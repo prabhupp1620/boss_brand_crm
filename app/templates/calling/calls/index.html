@@ -1,0 +1,74 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/pagination.html" import render as render_pagination %}
+{% from "hr/_macros.html" import empty_state %}
+{% from "calling/_macros.html" import call_badge, direction, customer_cell %}
+
+{% block title %}Call log{% endblock %}
+{% block page_title %}Call log{% endblock %}
+{% block page_subtitle %}{{ 'Every call made or received by the team' if call_access.manage else 'Your calls and calls to your customers' }}{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('calling_calls.export', **args) }}">{{ icon('download') }} Export CSV</a>
+{% endblock %}
+
+{% block content %}
+<div class="hr-tabs">
+  {% for key, text in (('', 'All calls'), ('connected', 'Connected'), ('not-connected', 'Not connected'), ('ringing', 'Ringing'), ('in-progress', 'On call')) %}
+  <a class="{{ 'is-active' if f.status == key }}" href="{{ url_for('calling_calls.index', **dict(args, status=key or None)) }}">{{ text }}</a>
+  {% endfor %}
+</div>
+
+<section class="card">
+  <form class="toolbar" method="get">
+    {% if f.status %}<input type="hidden" name="status" value="{{ f.status }}">{% endif %}
+    <div class="search">{{ icon('search') }}<input type="text" name="q" value="{{ f.q }}" placeholder="Customer, company, phone digits or Doocti call id…" class="input"></div>
+    {% if rms %}
+    <select name="rm" class="select" data-autosubmit style="width: auto; min-width: 140px;">
+      <option value="">All RMs</option>
+      {% for u in rms %}<option value="{{ u.id }}" {{ 'selected' if f.rm == u.id }}>{{ u.name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <select name="direction" class="select" data-autosubmit style="width: auto;">
+      <option value="">In &amp; out</option>
+      <option value="outbound" {{ 'selected' if f.direction == 'outbound' }}>Outgoing</option>
+      <option value="inbound" {{ 'selected' if f.direction == 'inbound' }}>Incoming</option>
+    </select>
+    <select name="outcome" class="select" data-autosubmit style="width: auto; min-width: 140px;">
+      <option value="">Any outcome</option>
+      <option value="none" {{ 'selected' if f.outcome == 'none' }}>Outcome not logged</option>
+      {% for o in outcomes %}<option value="{{ o }}" {{ 'selected' if f.outcome == o }}>{{ o | label }}</option>{% endfor %}
+    </select>
+    <input type="date" name="from" value="{{ f.start or '' }}" class="input" style="width: auto;" title="From">
+    <input type="date" name="to" value="{{ f.end or '' }}" class="input" style="width: auto;" title="To">
+    <button class="btn btn--ghost" type="submit">{{ icon('search') }} Filter</button>
+    {% if args %}<a class="btn btn--ghost" href="{{ url_for('calling_calls.index') }}">{{ icon('x') }} Clear</a>{% endif %}
+  </form>
+
+  {% if calls %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th></th><th>Customer</th><th>When</th><th>RM</th><th>Status</th><th>Talk</th><th>Outcome</th><th>Recording</th><th></th></tr></thead>
+      <tbody>
+      {% for call in calls %}
+        <tr>
+          <td style="width: 34px;">{{ direction(call) }}</td>
+          <td>{% if call.customer %}{{ customer_cell(call.customer, sub=(call.customer_number | phone)) }}{% else %}<span class="text-mono">{{ (call.customer_number | phone) }}</span>{% endif %}</td>
+          <td class="text-mono" style="white-space: nowrap;">{{ call.started_at.strftime('%d %b, %I:%M %p') }}</td>
+          <td>{{ call.user.name if call.user else '—' }}</td>
+          <td>{{ call_badge(call) }}</td>
+          <td class="text-mono">{{ call.talk_sec | duration if call.talk_sec else '—' }}</td>
+          <td>{% if call.outcome %}{{ call.outcome | label }}{% elif call.is_final and call.direction == 'outbound' %}<span class="badge badge--warning">Not logged</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+          <td>{% if call.recording_url %}<audio controls preload="none" class="cc-audio-sm" src="{{ url_for('calling_calls.recording', call_id=call.id) }}"></audio>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+          <td class="cell-actions"><a class="btn btn--ghost btn--sm" href="{{ url_for('calling_calls.view', call_id=call.id) }}">{{ icon('eye') }} Open</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ render_pagination(pagination, 'calling_calls.index', 'call', **args) }}
+  {% else %}
+    {{ empty_state('phone', 'No calls found', 'Calls appear here as soon as someone presses Call on a customer.' if not args else 'Nothing matches these filters.') }}
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,44 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import empty_state, post_button %}
+
+{% block title %}Designations{% endblock %}
+{% block page_title %}Designations{% endblock %}
+{% block page_subtitle %}Job titles employees can hold{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--primary btn--sm" href="{{ url_for('hr_designations.create') }}">{{ icon('plus') }} New designation</a>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  <form class="toolbar" method="get">
+    <div class="search">{{ icon('search') }}<input type="text" name="q" value="{{ q }}" placeholder="Search titles…" class="input"></div>
+    <button class="btn btn--ghost" type="submit">{{ icon('search') }} Search</button>
+    {% if q %}<a class="btn btn--ghost" href="{{ url_for('hr_designations.index') }}">{{ icon('x') }} Clear</a>{% endif %}
+  </form>
+  {% if designations %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th>Title</th><th>Department</th><th>Employees</th><th>Status</th><th style="text-align: right;">Actions</th></tr></thead>
+      <tbody>
+      {% for d in designations %}
+        <tr>
+          <td><strong>{{ d.title }}</strong>{% if d.description %}<div class="text-muted" style="font-size: 12.5px;">{{ d.description }}</div>{% endif %}</td>
+          <td class="text-muted">{{ d.department.name if d.department else 'Any' }}</td>
+          <td class="text-mono">{{ counts.get(d.id, 0) }}</td>
+          <td>{% if d.is_active %}<span class="badge badge--success">Active</span>{% else %}<span class="badge badge--neutral">Inactive</span>{% endif %}</td>
+          <td class="cell-actions">
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_designations.edit', des_id=d.id) }}">{{ icon('edit') }} Edit</a>
+            {{ post_button(url_for('hr_designations.delete', des_id=d.id), '', 'trash', 'btn--danger', 'Delete “' ~ d.title ~ '”?') }}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    {{ empty_state('award', 'No designations yet', 'Add job titles like Sales Executive or Production Manager.', url_for('hr_designations.create'), 'Add designation') }}
+  {% endif %}
+</section>
+{% endblock %}

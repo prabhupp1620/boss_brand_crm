@@ -1,0 +1,84 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import row, status_badge, person, post_button %}
+
+{% block title %}Leave · {{ leave.employee.full_name }}{% endblock %}
+{% block page_title %}{{ leave.leave_type.name }}{% endblock %}
+{% block page_subtitle %}{{ leave.employee.full_name }} · {{ leave.range_label }}{% endblock %}
+
+{% block content %}
+<div class="crumbs">
+  <a href="{{ url_for('hr_leaves.index') }}">Leave requests</a>
+  {{ icon('chevron-right') }}
+  <span>{{ leave.employee.full_name }}</span>
+</div>
+
+<div style="max-width: 880px;">
+  <section class="card">
+    <div class="card__head">
+      {{ person(leave.employee) }}
+      <div style="margin-left: auto;">{{ status_badge(leave.status) }}</div>
+    </div>
+    <div class="card__body">
+      <div class="stat-grid" style="margin-bottom: 0;">
+        <div class="stat"><div class="stat__label">Days</div><div class="stat__value" style="font-size: 22px;">{{ leave.days | days }}</div></div>
+        <div class="stat"><div class="stat__label">Dates</div><div class="stat__value" style="font-size: 16px;">{{ leave.range_label }}</div></div>
+        {% if leave.leave_type.is_paid %}
+        <div class="stat">
+          <div class="stat__label">{{ leave.leave_type.code }} available {{ leave.start_date.year }}</div>
+          <div class="stat__value" style="font-size: 22px;">{{ balance.available | days }} <span class="text-muted" style="font-size: 13px;">of {{ balance.allocated | days }}</span></div>
+        </div>
+        {% else %}
+        <div class="stat"><div class="stat__label">Pay</div><div class="stat__value" style="font-size: 16px;">Unpaid — loss of pay</div></div>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  <section class="card" style="margin-top: 18px;">
+    <div class="card__head"><div><h2>Details</h2></div></div>
+    <div class="card__body">
+      {{ row('Leave type', leave.leave_type.name ~ ' (' ~ leave.leave_type.code ~ ')') }}
+      {{ row('From', leave.start_date.strftime('%A, %d %b %Y')) }}
+      {{ row('To', leave.end_date.strftime('%A, %d %b %Y')) }}
+      {{ row('Half day', 'Yes' if leave.half_day else 'No') }}
+      {{ row('Reason', leave.reason) }}
+      {{ row('Recorded by', (leave.created_by.name if leave.created_by else '') ~ ' · ' ~ leave.created_at.strftime('%d %b %Y %H:%M')) }}
+      {% if leave.decided_at %}
+      {{ row(leave.status | title ~ ' by', (leave.decided_by.name if leave.decided_by else '') ~ ' · ' ~ leave.decided_at.strftime('%d %b %Y %H:%M')) }}
+      {{ row('Decision note', leave.decision_note) }}
+      {% endif %}
+    </div>
+  </section>
+
+  {% if leave.status == 'pending' %}
+  <section class="card" style="margin-top: 18px;">
+    <div class="card__head"><div><h2>Decision</h2><p>The note is saved with the request</p></div></div>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="card__body">
+        <div class="field" style="margin-bottom: 0;">
+          <label for="note">Note (optional)</label>
+          <input class="input" id="note" name="note" maxlength="255" placeholder="e.g. Approved — hand over open orders to Priya">
+        </div>
+      </div>
+      <div class="card__foot">
+        <button class="btn btn--primary" formaction="{{ url_for('hr_leaves.approve', leave_id=leave.id) }}">{{ icon('check') }} Approve</button>
+        <button class="btn btn--ghost" formaction="{{ url_for('hr_leaves.reject', leave_id=leave.id) }}">{{ icon('x') }} Reject</button>
+        <a class="btn btn--ghost" style="margin-left: auto;" href="{{ url_for('hr_leaves.edit', leave_id=leave.id) }}">{{ icon('edit') }} Edit request</a>
+      </div>
+    </form>
+  </section>
+  {% endif %}
+
+  <div style="display: flex; gap: 8px; margin-top: 18px;">
+    <a class="btn btn--ghost" href="{{ url_for('hr_employees.view', emp_id=leave.employee_id) }}">{{ icon('user') }} Employee profile</a>
+    <div style="margin-left: auto; display: flex; gap: 8px;">
+      {% if leave.status in ('pending', 'approved') %}
+        {{ post_button(url_for('hr_leaves.cancel', leave_id=leave.id), 'Cancel leave', 'x', 'btn--ghost', 'Cancel this leave? The days return to the balance.') }}
+      {% endif %}
+      {{ post_button(url_for('hr_leaves.delete', leave_id=leave.id), 'Delete', 'trash', 'btn--danger', 'Delete this leave request permanently?') }}
+    </div>
+  </div>
+</div>
+{% endblock %}

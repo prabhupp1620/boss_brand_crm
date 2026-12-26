@@ -1,0 +1,78 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/pagination.html" import render as render_pagination %}
+{% from "hr/_macros.html" import empty_state %}
+{% from "sales/_macros.html" import order_badge, pay_badge %}
+
+{% block title %}Orders{% endblock %}
+{% block page_title %}Orders{% endblock %}
+{% block page_subtitle %}Confirmed orders, production, dispatch and payments{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('orders.export', **args) }}">{{ icon('download') }} CSV</a>
+  <a class="btn btn--primary btn--sm" href="{{ url_for('orders.create') }}">{{ icon('plus') }} New order</a>
+{% endblock %}
+
+{% block content %}
+<div class="hr-tabs">
+  <a class="{{ 'is-active' if not f.status }}" href="{{ url_for('orders.index', **dict(args, status=None)) }}">All <span>{{ counts.values() | sum }}</span></a>
+  <a class="{{ 'is-active' if f.status == 'open' }}" href="{{ url_for('orders.index', **dict(args, status='open')) }}">Open <span>{{ counts.get('confirmed', 0) + counts.get('in-production', 0) + counts.get('ready', 0) + counts.get('dispatched', 0) }}</span></a>
+  {% for s in statuses %}
+  <a class="{{ 'is-active' if f.status == s }}" href="{{ url_for('orders.index', **dict(args, status=s)) }}">{{ s | label }} <span>{{ counts.get(s, 0) }}</span></a>
+  {% endfor %}
+  {% if late %}<a class="{{ 'is-active' if f.status == 'late' }}" href="{{ url_for('orders.index', **dict(args, status='late')) }}" style="color: var(--danger);">Late <span>{{ late }}</span></a>{% endif %}
+</div>
+
+<section class="card">
+  <form class="toolbar" method="get">
+    {% if f.status %}<input type="hidden" name="status" value="{{ f.status }}">{% endif %}
+    {% if f.company %}<input type="hidden" name="company" value="{{ f.company }}">{% endif %}
+    <div class="search">{{ icon('search') }}<input type="text" name="q" value="{{ f.q }}" placeholder="Order no., company, PO or tracking no.…" class="input"></div>
+    <select name="pay" class="select" data-autosubmit style="width: auto;">
+      <option value="">Any payment</option>
+      {% for k, t in (('due', 'Balance due'), ('unpaid', 'Unpaid'), ('partial', 'Part paid'), ('paid', 'Paid')) %}<option value="{{ k }}" {{ 'selected' if f.pay == k }}>{{ t }}</option>{% endfor %}
+    </select>
+    <select name="owner" class="select" data-autosubmit style="width: auto; min-width: 130px;">
+      <option value="">All RMs</option>
+      {% for u in rms %}<option value="{{ u.id }}" {{ 'selected' if f.owner == u.id }}>{{ u.name }}</option>{% endfor %}
+    </select>
+    <input type="date" name="from" value="{{ f.start or '' }}" class="input" style="width: auto;" title="Ordered from">
+    <input type="date" name="to" value="{{ f.end or '' }}" class="input" style="width: auto;" title="Ordered to">
+    <button class="btn btn--ghost" type="submit">{{ icon('search') }} Filter</button>
+    {% if args %}<a class="btn btn--ghost" href="{{ url_for('orders.index') }}">{{ icon('x') }} Clear</a>{% endif %}
+  </form>
+
+  {% if orders %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table so-orders">
+      <thead><tr><th>Order</th><th>Company / contact</th><th>Date</th><th>Due</th><th>Status</th><th style="text-align: right;">Total</th><th style="text-align: right;">Balance</th><th>Payment</th><th>RM</th></tr></thead>
+      <tbody>
+      {% for o in orders %}
+        <tr>
+          <td><a href="{{ url_for('orders.view', oid=o.id) }}"><strong class="text-mono">{{ o.number }}</strong></a><div class="text-muted" style="font-size: 12px;">{{ o.units }} units{% if o.quote %} · {{ o.quote.reference }}{% endif %}</div></td>
+          <td>{% if o.company %}<a href="{{ url_for('companies.view', cid=o.company.id) }}">{{ o.company.name }}</a>{% else %}{{ o.ship_name or '—' }}{% endif %}
+            {% if o.customer %}<div class="text-muted" style="font-size: 12px;">{{ o.customer.name }}</div>{% endif %}</td>
+          <td style="white-space: nowrap;">{{ o.order_date.strftime('%d %b %Y') }}</td>
+          <td style="white-space: nowrap;" class="{{ 'text-danger' if o.is_late }}">{{ o.due_date.strftime('%d %b') if o.due_date else '—' }}</td>
+          <td>{{ order_badge(o) }}</td>
+          <td class="text-mono" style="text-align: right;">{{ o.total | inr }}</td>
+          <td class="text-mono" style="text-align: right;">{{ o.balance | inr if o.balance > 0 else '—' }}</td>
+          <td>{{ pay_badge(o) }}</td>
+          <td>{{ o.owner.name if o.owner else '—' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+      <tfoot><tr>
+        <td colspan="5"><strong>{{ totals.n }} order{{ '' if totals.n == 1 else 's' }}</strong> <span class="text-muted">(excluding cancelled, all pages)</span></td>
+        <td class="text-mono" style="text-align: right;"><strong>{{ totals.value | inr }}</strong></td>
+        <td class="text-mono" style="text-align: right;"><strong>{{ totals.due | inr }}</strong></td>
+        <td colspan="2" class="text-muted">{{ totals.paid | inr }} received</td>
+      </tr></tfoot>
+    </table>
+  </div>
+  {{ render_pagination(pagination, 'orders.index', 'order', **args) }}
+  {% else %}
+    {{ empty_state('cart', 'No orders found', 'Create one from a won quote (customer or company page → Create order) or start a new order.' if not args else 'Nothing matches these filters.', url_for('orders.create'), 'New order') }}
+  {% endif %}
+</section>
+{% endblock %}

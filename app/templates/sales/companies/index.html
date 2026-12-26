@@ -1,0 +1,67 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/pagination.html" import render as render_pagination %}
+{% from "hr/_macros.html" import empty_state %}
+{% from "sales/_macros.html" import company_status %}
+
+{% block title %}Companies{% endblock %}
+{% block page_title %}Companies{% endblock %}
+{% block page_subtitle %}Client businesses, their contacts, orders and revenue{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--primary btn--sm" href="{{ url_for('companies.create') }}">{{ icon('plus') }} New company</a>
+{% endblock %}
+
+{% block content %}
+<div class="hr-tabs">
+  <a class="{{ 'is-active' if not status }}" href="{{ url_for('companies.index', q=q or None, owner=owner or None) }}">All <span>{{ counts.values() | sum }}</span></a>
+  {% for s in statuses %}
+  <a class="{{ 'is-active' if status == s }}" href="{{ url_for('companies.index', status=s, q=q or None, owner=owner or None) }}">{{ s | title }} <span>{{ counts.get(s, 0) }}</span></a>
+  {% endfor %}
+</div>
+
+<section class="card">
+  <form class="toolbar" method="get">
+    {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+    <div class="search">{{ icon('search') }}<input type="text" name="q" value="{{ q }}" placeholder="Name, GSTIN, city or industry…" class="input"></div>
+    <select name="owner" class="select" data-autosubmit style="width: auto; min-width: 150px;">
+      <option value="">All account owners</option>
+      {% for u in rms %}<option value="{{ u.id }}" {{ 'selected' if owner == u.id }}>{{ u.name }}</option>{% endfor %}
+    </select>
+    <button class="btn btn--ghost" type="submit">{{ icon('search') }} Search</button>
+    {% if q or owner %}<a class="btn btn--ghost" href="{{ url_for('companies.index', status=status or None) }}">{{ icon('x') }} Clear</a>{% endif %}
+  </form>
+
+  {% if companies %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th>Company</th><th>Status</th><th>Owner</th><th>Contacts</th><th>Orders</th><th style="text-align: right;">Revenue</th><th style="text-align: right;">Balance due</th><th>Last order</th></tr></thead>
+      <tbody>
+      {% for c in companies %}
+        {% set st = stats.get(c.id, {}) %}
+        <tr>
+          <td>
+            <div class="cell-user">
+              <div class="avatar avatar--sm" style="border-radius: 8px;">{{ c.initials }}</div>
+              <div><a href="{{ url_for('companies.view', cid=c.id) }}"><strong>{{ c.name }}</strong></a>
+                <span>{{ c.industry or '' }}{{ ' · ' if c.industry and c.location }}{{ c.location }}{% if c.gstin %} · {{ c.gstin }}{% endif %}</span></div>
+            </div>
+          </td>
+          <td>{{ company_status(c.status) }}</td>
+          <td>{{ c.owner.name if c.owner else '—' }}</td>
+          <td class="text-mono">{{ st.get('contacts', 0) }}</td>
+          <td class="text-mono">{{ st.get('orders', 0) }}</td>
+          <td class="text-mono" style="text-align: right;">{{ st.revenue | inr if st.get('orders') else '—' }}</td>
+          <td class="text-mono {{ 'text-danger' if st.get('balance', 0) > 0 }}" style="text-align: right;">{{ st.balance | inr if st.get('balance', 0) > 0 else '—' }}</td>
+          <td>{{ st.last_order.strftime('%d %b %Y') if st.get('last_order') else '—' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ render_pagination(pagination, 'companies.index', 'company', q=q or None, status=status or None, owner=owner or None) }}
+  {% else %}
+    {{ empty_state('building', 'No companies yet', 'Companies are created automatically from the company names on leads and enquiries, or add one yourself.', url_for('companies.create'), 'New company') }}
+  {% endif %}
+</section>
+{% endblock %}

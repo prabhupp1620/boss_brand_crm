@@ -1,0 +1,47 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import empty_state, post_button %}
+
+{% block title %}Holidays {{ year }}{% endblock %}
+{% block page_title %}Holidays{% endblock %}
+{% block page_subtitle %}Company holiday calendar for {{ year }}{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--primary btn--sm" href="{{ url_for('hr_holidays.create') }}">{{ icon('plus') }} New holiday</a>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  <form class="toolbar" method="get">
+    <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_holidays.index', year=year - 1) }}">{{ icon('chevron-left') }}</a>
+    <select name="year" class="select" data-autosubmit style="width: auto; min-width: 110px;">
+      {% for y in years %}<option value="{{ y }}" {{ 'selected' if y == year }}>{{ y }}</option>{% endfor %}
+    </select>
+    <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_holidays.index', year=year + 1) }}">{{ icon('chevron-right') }}</a>
+    <span class="text-muted" style="margin-left: auto;">{{ holidays | rejectattr('is_optional') | list | length }} holidays · {{ holidays | selectattr('is_optional') | list | length }} optional</span>
+  </form>
+  {% if holidays %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th>Date</th><th>Day</th><th>Holiday</th><th>Type</th><th style="text-align: right;">Actions</th></tr></thead>
+      <tbody>
+      {% for h in holidays %}
+        <tr {% if h.date < today %}style="opacity: .6;"{% endif %}>
+          <td class="text-mono">{{ h.date.strftime('%d %b %Y') }}</td>
+          <td class="text-muted">{{ h.date.strftime('%A') }}</td>
+          <td><strong>{{ h.name }}</strong>{% if h.note %}<div class="text-muted" style="font-size: 12.5px;">{{ h.note }}</div>{% endif %}</td>
+          <td>{% if h.is_optional %}<span class="badge badge--info">Optional</span>{% else %}<span class="badge badge--success">Holiday</span>{% endif %}</td>
+          <td class="cell-actions">
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('hr_holidays.edit', holiday_id=h.id) }}">{{ icon('edit') }} Edit</a>
+            {{ post_button(url_for('hr_holidays.delete', holiday_id=h.id), '', 'trash', 'btn--danger', 'Delete “' ~ h.name ~ '”?') }}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    {{ empty_state('calendar', 'No holidays for ' ~ year, 'Holidays are skipped when counting leave days and payroll.', url_for('hr_holidays.create'), 'Add holiday') }}
+  {% endif %}
+</section>
+{% endblock %}

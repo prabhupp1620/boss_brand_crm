@@ -1,0 +1,65 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/pagination.html" import render as render_pagination %}
+{% from "hr/_macros.html" import empty_state %}
+{% from "erp/_macros.html" import bill_badge %}
+
+{% block title %}Supplier bills{% endblock %}
+{% block page_title %}Supplier bills{% endblock %}
+{% block page_subtitle %}What you owe suppliers · {{ pay.due | inr }} outstanding{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('erp_bills.export', **args) }}">{{ icon('download') }} CSV</a>
+  {% if erp_access.manage %}<a class="btn btn--primary btn--sm" href="{{ url_for('erp_bills.create') }}">{{ icon('plus') }} New bill</a>{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="stat-grid">
+  {% for key, title in (('current', 'Not yet due'), ('1-30', '1–30 days overdue'), ('31-60', '31–60 days overdue'), ('60+', 'Over 60 days')) %}
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">{{ title }}</div><div class="stat__value text-mono {{ 'text-danger' if key != 'current' and pay.buckets[key] > 0 }}" style="font-size: 20px;">{{ pay.buckets[key] | inr }}</div></div>
+    <div class="stat__icon stat__icon--{{ 'emerald' if key == 'current' else 'rose' }}">{{ icon('calendar' if key == 'current' else 'alert') }}</div></div></div>
+  {% endfor %}
+</div>
+
+<div class="hr-tabs" style="margin-top: 18px;">
+  {% for key, title in (('', 'All'), ('due', 'Unpaid'), ('overdue', 'Overdue'), ('paid', 'Paid')) %}
+  <a class="{{ 'is-active' if f.status == key }}" href="{{ url_for('erp_bills.index', **dict(args, status=key or None)) }}">{{ title }}</a>
+  {% endfor %}
+</div>
+
+<section class="card">
+  <form class="toolbar" method="get">
+    {% if f.status %}<input type="hidden" name="status" value="{{ f.status }}">{% endif %}
+    <div class="search">{{ icon('search') }}<input type="text" name="q" value="{{ f.q }}" placeholder="Bill no. or supplier…" class="input"></div>
+    <select name="supplier" class="select" data-autosubmit style="width: auto; min-width: 150px;">
+      <option value="">All suppliers</option>
+      {% for s in suppliers %}<option value="{{ s.id }}" {{ 'selected' if f.supplier == s.id }}>{{ s.name }}</option>{% endfor %}
+    </select>
+    <input type="date" name="from" value="{{ f.start or '' }}" class="input" style="width: auto;" title="Bill date from">
+    <input type="date" name="to" value="{{ f.end or '' }}" class="input" style="width: auto;" title="Bill date to">
+    <button class="btn btn--ghost" type="submit">{{ icon('search') }} Filter</button>
+    {% if args %}<a class="btn btn--ghost" href="{{ url_for('erp_bills.index') }}">{{ icon('x') }} Clear</a>{% endif %}
+  </form>
+  {% if bills %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table so-orders">
+      <thead><tr><th>Bill</th><th>Supplier</th><th>Bill date</th><th>Due</th><th style="text-align: right;">Total</th><th style="text-align: right;">Paid</th><th style="text-align: right;">Balance</th><th>Status</th></tr></thead>
+      <tbody>{% for b in bills %}<tr>
+        <td><a href="{{ url_for('erp_bills.view', bid=b.id) }}"><strong class="text-mono">{{ b.bill_no }}</strong></a>{% if b.po %}<div class="text-muted" style="font-size: 12px;">{{ b.po.number }}</div>{% endif %}</td>
+        <td>{{ b.supplier.name }}</td>
+        <td>{{ b.bill_date.strftime('%d %b %Y') }}</td>
+        <td class="{{ 'text-danger' if b.is_overdue }}">{{ b.due_date.strftime('%d %b %Y') if b.due_date else '—' }}</td>
+        <td class="text-mono" style="text-align: right;">{{ b.total | inr }}</td>
+        <td class="text-mono" style="text-align: right;">{{ b.paid | inr if b.paid > 0 else '—' }}</td>
+        <td class="text-mono" style="text-align: right;">{{ b.balance | inr if b.balance > 0 else '—' }}</td>
+        <td>{{ bill_badge(b) }}</td>
+      </tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  {{ render_pagination(pagination, 'erp_bills.index', 'bill', **args) }}
+  {% else %}
+    {{ empty_state('file-text', 'No bills', 'Record a supplier bill from a goods receipt, or enter one by hand.' if not args else 'Nothing matches these filters.', url_for('erp_bills.create') if erp_access.manage else None, 'New bill') }}
+  {% endif %}
+</section>
+{% endblock %}

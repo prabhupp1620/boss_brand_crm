@@ -81,11 +81,26 @@
       {{ row('Delivery destination', lead.destination) }}
       {{ row('Deadline', lead.deadline.strftime('%d %b %Y') if lead.deadline else '') }}
       <div style="padding: 9px 0 0;">
-        <div class="text-muted" style="font-size: 13px; margin-bottom: 4px;">Notes from the customer</div>
+        <div class="text-muted" style="font-size: 13px; margin-bottom: 4px;">Additional details &mdash; fabric, sizes, colour, logo placement</div>
         <div style="white-space: pre-wrap; overflow-wrap: anywhere;">
           {%- if lead.notes %}{{ lead.notes }}{% else %}<span class="text-muted">—</span>{% endif -%}
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- Enquiry qualifiers (quote form, Nov 2026) -->
+  <section class="card" style="margin-top: 18px;">
+    <div class="card__head">
+      <div><h2>Enquiry</h2><p>What the buyer told us on the quote form</p></div>
+    </div>
+    <div class="card__body">
+      {{ row('Product category', lead.product_category) }}
+      {{ row('Quantity', '{:,}'.format(lead.quantity) ~ ' units' if lead.quantity else '') }}
+      {{ row('Purpose', lead.purpose) }}
+      {{ row('State', lead.state) }}
+      {{ row('City', lead.city) }}
+      {{ row('Preferred language', lead.language) }}
     </div>
   </section>
 

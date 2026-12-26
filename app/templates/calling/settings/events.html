@@ -1,0 +1,27 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/pagination.html" import render as render_pagination %}
+
+{% block title %}Webhook log{% endblock %}
+{% block page_title %}Webhook log{% endblock %}
+{% block page_subtitle %}Every message Doocti sent, newest first{% endblock %}
+
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('calling_settings.index') }}">Numbers &amp; agents</a>{{ icon('chevron-right') }}<span>Webhook log</span></div>
+<section class="card">
+  <div class="card__body">
+    {% for e in events %}
+    <details class="cc-event">
+      <summary>
+        <span class="text-mono">#{{ e.id }} · {{ e.received_at.strftime('%d %b %I:%M:%S %p') }}</span> · {{ e.raw_status or '—' }} → <strong>{{ e.status or 'no status' }}</strong>
+        · {% if e.call_id %}<a href="{{ url_for('calling_calls.view', call_id=e.call_id) }}">{{ e.result }}</a>{% else %}<span class="text-danger">{{ e.result }}</span>{% endif %}
+      </summary>
+      <pre>{{ e.payload }}</pre>
+    </details>
+    {% else %}
+      <p class="text-muted">No webhooks received yet.</p>
+    {% endfor %}
+  </div>
+  {{ render_pagination(pagination, 'calling_settings.events', 'event') }}
+</section>
+{% endblock %}

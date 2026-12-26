@@ -1,0 +1,146 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "hr/_macros.html" import row, post_button %}
+{% from "calling/_macros.html" import stage_badge, call_badge, direction %}
+{% from "sales/_macros.html" import order_badge, pay_badge, company_status %}
+
+{% block title %}{{ company.name }}{% endblock %}
+{% block page_title %}{{ company.name }}{% endblock %}
+{% block page_subtitle %}{{ company.industry or 'Company' }}{{ ' · ' ~ company.location if company.location }}{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('companies.edit', cid=company.id) }}">{{ icon('edit') }} Edit</a>
+  <a class="btn btn--primary btn--sm" href="{{ url_for('orders.create', company=company.id) }}">{{ icon('plus') }} New order</a>
+{% endblock %}
+
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('companies.index') }}">Companies</a>{{ icon('chevron-right') }}<span>{{ company.name }}</span></div>
+
+<div class="stat-grid">
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Revenue</div><div class="stat__value text-mono" style="font-size: 22px;">{{ stats.revenue | inr }}</div>
+    <div class="stat__delta">{{ orders | rejectattr('status', 'equalto', 'cancelled') | list | length }} orders · {{ stats.open }} open</div></div>
+    <div class="stat__icon stat__icon--emerald">{{ icon('wallet') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Balance due</div><div class="stat__value text-mono {{ 'text-danger' if stats.balance > 0 }}" style="font-size: 22px;">{{ stats.balance | inr }}</div>
+    <div class="stat__delta">{{ stats.paid | inr }} received</div></div>
+    <div class="stat__icon stat__icon--rose">{{ icon('alert') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Contacts</div><div class="stat__value text-mono">{{ contacts | length }}</div>
+    <div class="stat__delta">{{ quotes | length }} quote request{{ '' if quotes | length == 1 else 's' }}</div></div>
+    <div class="stat__icon stat__icon--indigo">{{ icon('users') }}</div></div></div>
+  <div class="stat"><div class="stat__top"><div>
+    <div class="stat__label">Status</div><div style="margin-top: 8px;">{{ company_status(company.status) }}</div>
+    <div class="stat__delta" style="margin-top: 8px;">Owner: {{ company.owner.name if company.owner else '—' }}</div></div>
+    <div class="stat__icon stat__icon--amber">{{ icon('building') }}</div></div></div>
+</div>
+
+<div class="grid-2">
+  <div>
+    <section class="card">
+      <div class="card__head"><div><h2>Orders</h2><p>Newest first</p></div>
+        <div class="card__actions"><a class="btn btn--ghost btn--sm" href="{{ url_for('orders.index', company=company.id) }}">All</a></div></div>
+      {% if orders %}
+      <div class="card__body card__body--flush table-wrap">
+        <table class="table">
+          <thead><tr><th>Order</th><th>Date</th><th>Status</th><th style="text-align: right;">Total</th><th>Payment</th></tr></thead>
+          <tbody>
+          {% for o in orders %}
+            <tr>
+              <td><a href="{{ url_for('orders.view', oid=o.id) }}"><strong>{{ o.number }}</strong></a><div class="text-muted" style="font-size: 12px;">{{ o.units }} units</div></td>
+              <td>{{ o.order_date.strftime('%d %b %Y') }}</td>
+              <td>{{ order_badge(o) }}</td>
+              <td class="text-mono" style="text-align: right;">{{ o.total | inr }}</td>
+              <td>{{ pay_badge(o) }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}<div class="card__body"><p class="text-muted">No orders yet.</p></div>{% endif %}
+    </section>
+
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Quote requests</h2><p>From this company's contacts on the website</p></div></div>
+      {% if quotes %}
+      <div class="card__body">
+        {% for qr in quotes %}
+        <div class="hr-list-row hr-list-row--split">
+          <div>
+            <a href="{{ url_for('leads.view', lead_id=qr.id) }}"><strong>{{ qr.reference }}</strong></a>
+            <span class="text-muted">· {{ qr.created_at.strftime('%d %b %Y') }} · {{ qr.name }}</span>
+            <div class="text-muted" style="font-size: 12.5px;">{{ qr.product_category or '' }}{% if qr.quantity %} · {{ qr.quantity }} pcs{% endif %}{% if qr.quoted_total is not none %} · quoted {{ qr.quoted_total | inr }}{% endif %}</div>
+          </div>
+          {% if qr.id in ordered %}<span class="badge badge--success">Ordered</span>
+          {% else %}{{ post_button(url_for('orders.from_quote', lead_id=qr.id), 'Create order', 'cart', confirm='Turn ' ~ qr.reference ~ ' into an order?') }}{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}<div class="card__body"><p class="text-muted">No quote requests from these contacts.</p></div>{% endif %}
+    </section>
+
+    {% if calls %}
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Recent calls</h2><p>With any contact at {{ company.name }}</p></div></div>
+      <div class="card__body">
+        {% for call in calls %}
+        <div class="cc-callrow">
+          {{ direction(call) }}
+          <div class="cc-callrow__main">
+            <div><a href="{{ url_for('calling_calls.view', call_id=call.id) }}"><strong>{{ call.customer.name if call.customer else call.customer_number }}</strong></a>
+              <span class="text-muted">· {{ call.started_at.strftime('%d %b, %I:%M %p') }}</span> {{ call_badge(call) }}</div>
+            {% if call.notes %}<div class="cc-callrow__notes">{{ call.notes }}</div>{% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+  </div>
+
+  <div>
+    <section class="card">
+      <div class="card__head"><div><h2>Contacts</h2><p>People at {{ company.name }}</p></div></div>
+      <div class="card__body">
+        {% for c in contacts %}
+        <div class="hr-list-row hr-list-row--split">
+          <div class="cell-user" style="display: flex; gap: 10px; align-items: center;">
+            <div class="avatar avatar--sm">{{ c.initials }}</div>
+            <div><a href="{{ url_for('calling_customers.view', customer_id=c.id) }}"><strong>{{ c.name }}</strong></a>
+              <div class="text-muted" style="font-size: 12px;">{{ c.owner.name if c.owner else 'Unclaimed' }}</div></div>
+          </div>
+          <div style="display: flex; gap: 6px; align-items: center;">{{ stage_badge(c.stage) }}
+            {{ post_button(url_for('companies.unlink_contact', cid=company.id, customer_id=c.id), '', 'x', confirm='Unlink ' ~ c.name ~ ' from ' ~ company.name ~ '?') }}</div>
+        </div>
+        {% else %}<p class="text-muted">No contacts linked yet.</p>{% endfor %}
+        {% if linkable %}
+        <form method="post" action="{{ url_for('companies.link_contact', cid=company.id) }}" style="display: flex; gap: 8px; margin-top: 12px;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <select name="customer_id" class="select" aria-label="Customer to link">
+            {% for c in linkable %}<option value="{{ c.id }}">{{ c.name }}{{ ' · ' ~ c.phone_masked if c.phone }}</option>{% endfor %}
+          </select>
+          <button class="btn btn--ghost btn--sm" type="submit">{{ icon('plus') }} Link</button>
+        </form>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card" style="margin-top: 18px;">
+      <div class="card__head"><div><h2>Billing details</h2><p>Printed on proformas</p></div></div>
+      <div class="card__body">
+        {{ row('Legal name', company.legal_name) }}
+        {{ row('GSTIN', company.gstin, mono=true) }}
+        {{ row('PAN', company.pan, mono=true) }}
+        {{ row('Address', ((company.address or '') ~ ('\n' ~ company.location if company.location else '') ~ (' ' ~ company.pincode if company.pincode else '')) | trim or none) }}
+        {{ row('Accounts email', company.email) }}
+        {{ row('Phone', company.phone) }}
+        {{ row('Website', company.website) }}
+        {{ row('Notes', company.notes) }}
+      </div>
+      {% if call_access.manage %}
+      <div class="card__foot"><div style="margin-left: auto;">{{ post_button(url_for('companies.delete', cid=company.id), 'Delete company', 'trash', cls='btn--danger', confirm='Delete ' ~ company.name ~ '? Contacts are kept.') }}</div></div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -35,6 +35,8 @@ def login():
 
         if user is None or not user.check_password(form.password.data):
             flash("Invalid email or password.", "error")
+        elif not user.is_staff:
+            flash("This account cannot use the CRM.", "error")
         elif not user.is_active:
             flash("This account has been deactivated. Contact an administrator.", "error")
         else:

@@ -1,0 +1,86 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+{% from "partials/pagination.html" import render as render_pagination %}
+{% from "hr/_macros.html" import empty_state %}
+{% from "calling/_macros.html" import stage_badge, customer_cell, ago %}
+
+{% block title %}Customers{% endblock %}
+{% block page_title %}{{ 'My customers' if scope == 'mine' else 'Customers' }}{% endblock %}
+{% block page_subtitle %}{{ 'Customers you have claimed' if scope == 'mine' else 'Every claimed customer and their RM' }}{% endblock %}
+
+{% block topbar_actions %}
+  <a class="btn btn--ghost btn--sm" href="{{ url_for('calling_customers.board') }}">{{ icon('hand') }} Claim board</a>
+  <a class="btn btn--primary btn--sm" href="{{ url_for('calling_customers.create') }}">{{ icon('plus') }} New customer</a>
+{% endblock %}
+
+{% block content %}
+{% set base = {'scope': scope, 'q': q or None, 'owner': owner or None} %}
+<div class="hr-tabs">
+  <a class="{{ 'is-active' if not stage }}" href="{{ url_for('calling_customers.index', **base) }}">All stages <span>{{ counts.values() | sum }}</span></a>
+  {% for s in stages %}
+  <a class="{{ 'is-active' if stage == s }}" href="{{ url_for('calling_customers.index', stage=s, **base) }}">{{ 'Do not call' if s == 'do-not-call' else s | label }} <span>{{ counts.get(s, 0) }}</span></a>
+  {% endfor %}
+</div>
+
+<section class="card">
+  <form class="toolbar" method="get">
+    {% if stage %}<input type="hidden" name="stage" value="{{ stage }}">{% endif %}
+    <div class="search">{{ icon('search') }}<input type="text" name="q" value="{{ q }}" placeholder="Search name, company, email or phone digits…" class="input"></div>
+    {% if rms %}
+    <select name="scope" class="select" data-autosubmit style="width: auto;">
+      <option value="all" {{ 'selected' if scope == 'all' }}>Everyone's customers</option>
+      <option value="mine" {{ 'selected' if scope == 'mine' }}>Only mine</option>
+    </select>
+    {% if scope == 'all' %}
+    <select name="owner" class="select" data-autosubmit style="width: auto; min-width: 150px;">
+      <option value="">All RMs</option>
+      {% for u in rms %}<option value="{{ u.id }}" {{ 'selected' if owner == u.id }}>{{ u.name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    {% else %}<input type="hidden" name="scope" value="mine">{% endif %}
+    <button class="btn btn--ghost" type="submit">{{ icon('search') }} Search</button>
+  </form>
+
+  {% if customers %}
+  <div class="card__body card__body--flush table-wrap">
+    <table class="table">
+      <thead><tr><th>Customer</th><th>Stage</th>{% if scope == 'all' %}<th>RM</th>{% endif %}<th>Last call</th><th>Next follow-up</th><th style="text-align: right;">Actions</th></tr></thead>
+      <tbody>
+      {% for c in customers %}
+        <tr>
+          <td>
+            {{ customer_cell(c) }}
+            {% if c.has_new_enquiry %}<span class="badge badge--warning" style="margin: 4px 0 0 42px;">New enquiry</span>{% endif %}
+          </td>
+          <td>{{ stage_badge(c.stage) }}</td>
+          {% if scope == 'all' %}<td>{{ c.owner.name if c.owner else '—' }}</td>{% endif %}
+          <td>
+            {% if c.last_call_at %}{{ ago(c.last_call_at, today) }}
+              <div class="text-muted" style="font-size: 12px;">{{ {'completed': 'Connected', 'no-answer': 'No answer', 'agent-missed': 'RM missed'}.get(c.last_call_status, (c.last_call_status or '') | label) }}{% if c.failed_attempts %} · {{ c.failed_attempts }} tries{% endif %}</div>
+            {% else %}<span class="text-muted">Never called</span>{% endif %}
+          </td>
+          <td>
+            {% set f = c.next_followup %}
+            {% if f %}<span class="{{ 'text-danger' if f.due_at < today }}">{{ f.due_at.strftime('%d %b, %I:%M %p') }}</span>
+            {% else %}<span class="text-muted">—</span>{% endif %}
+          </td>
+          <td class="cell-actions">
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('calling_customers.view', customer_id=c.id) }}">{{ icon('eye') }} Open</a>
+            {% if c.is_callable and (c.owner_id == current_user.id or call_access.manage) %}
+            <form method="post" action="{{ url_for('calling_customers.call', customer_id=c.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn--primary btn--sm" type="submit">{{ icon('phone') }} Call</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ render_pagination(pagination, 'calling_customers.index', 'customer', scope=scope, stage=stage or None, q=q or None, owner=owner or None) }}
+  {% else %}
+    {{ empty_state('users', 'No customers here yet', 'Claim someone from the claim board and they will show up here.', url_for('calling_customers.board'), 'Open claim board') }}
+  {% endif %}
+</section>
+{% endblock %}

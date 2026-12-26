@@ -1,0 +1,347 @@
+{% extends "layout.html" %}
+{% from "partials/icons.html" import icon %}
+
+{% set editing = slide is not none %}
+{% block title %}{{ 'Edit banner slide' if editing else 'New banner slide' }}{% endblock %}
+{% block page_title %}{{ 'Edit banner slide' if editing else 'New banner slide' }}{% endblock %}
+{% block page_subtitle %}{{ slide.title if editing else 'Add a film to the home page carousel' }}{% endblock %}
+
+{% block content %}
+<div class="crumbs">
+  <a href="{{ url_for('hero_slides.index') }}">Banner slides</a>
+  {{ icon('chevron-right') }}
+  <span>{{ 'Edit' if editing else 'New' }}</span>
+</div>
+
+<div style="max-width: 640px;">
+  <section class="card">
+    <div class="card__head">
+      <div>
+        <h2>{{ slide.title if editing else 'Slide details' }}</h2>
+        <p>Shown as the first slide of the home page banner carousel</p>
+      </div>
+    </div>
+
+    {# enctype matters: without it the browser posts filenames, not files. #}
+    <form method="post" enctype="multipart/form-data" novalidate>
+      {{ form.hidden_tag() }}
+      <div class="card__body">
+        <div class="form-grid">
+          <div class="field field--full {{ 'field--error' if form.title.errors }}">
+            {{ form.title.label }}
+            {{ form.title(class="input") }}
+            {% for e in form.title.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+          </div>
+
+          <div class="field field--full {{ 'field--error' if form.blurb.errors }}">
+            {{ form.blurb.label }}
+            {{ form.blurb(class="input") }}
+            <div class="field__hint">One line under the headline. Keep it short — it sits over moving footage.</div>
+            {% for e in form.blurb.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+          </div>
+
+          <div class="field {{ 'field--error' if form.label.errors }}">
+            {{ form.label.label }}
+            {{ form.label(class="input") }}
+            <div class="field__hint">Small chip in the corner of the frame.</div>
+            {% for e in form.label.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+          </div>
+
+          <div class="field {{ 'field--error' if form.href.errors }}">
+            {{ form.href.label }}
+            {{ form.href(class="input") }}
+            {% for e in form.href.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+          </div>
+        </div>
+
+        <div class="form-divider"></div>
+
+        {% if editing and slide.video_url %}
+          <div class="field field--full">
+            <div class="text-muted" style="font-size: 13px; margin-bottom: 6px;">Current video</div>
+            <video data-current-video src="{{ media_url(slide.video_url) }}" {% if slide.poster_url %}poster="{{ media_url(slide.poster_url) }}"{% endif %}
+                   controls muted playsinline preload="metadata"
+                   style="width: 100%; max-height: 260px; border-radius: 10px; background: #000;"></video>
+            <div class="text-mono text-muted" style="font-size: 12px; margin-top: 6px; overflow-wrap: anywhere;">{{ slide.video_url }}</div>
+          </div>
+        {% endif %}
+
+        <div class="form-grid">
+          <div class="field field--full {{ 'field--error' if form.video_file.errors }}">
+            {{ form.video_file.label }}
+            {{ form.video_file(class="input", accept="video/mp4,video/webm", **{"data-video-upload": url_for('hero_slides.video_upload')}) }}
+            <div class="hs-upload" data-upload-status hidden>
+              <div class="hs-upload__bar"><span data-upload-bar></span></div>
+              <div class="hs-upload__text" data-upload-text></div>
+              <video data-upload-preview muted playsinline controls preload="metadata" hidden></video>
+            </div>
+            <div class="field__hint">
+              MP4 or WebM, up to 200 MB. The file uploads straight to storage as soon as you pick it;
+              then save the slide to publish it. Muted autoplay in the banner, so the audio track is
+              never heard. Aim for under 15 MB so the home page stays fast, with a strong first frame.
+              {% if editing %}Leave empty to keep the current video.{% endif %}
+            </div>
+            {% for e in form.video_file.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+          </div>
+
+          <div class="field field--full {{ 'field--error' if form.video_url.errors }}">
+            {{ form.video_url.label }}
+            {{ form.video_url(class="input") }}
+            {% for e in form.video_url.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+          </div>
+        </div>
+
+        <div class="form-divider"></div>
+
+        <div class="hs-thumb">
+          <div class="hs-thumb__head">
+            <h3>Thumbnail</h3>
+            <p>The still the website shows before the film plays, while it buffers and for visitors who
+               turn motion off. Without one the website shows the film's first frame.</p>
+          </div>
+
+          <div class="hs-thumb__row">
+            <div class="hs-thumb__frame" data-thumb-frame>
+              {% if editing and slide.poster_url %}
+                <img src="{{ media_url(slide.poster_url) }}" alt="Current thumbnail" data-thumb-img>
+              {% else %}
+                <img alt="New thumbnail" data-thumb-img hidden>
+                <span class="hs-thumb__empty" data-thumb-empty>No thumbnail yet — the website shows the film's first frame</span>
+              {% endif %}
+            </div>
+            <div class="hs-thumb__actions">
+              <button type="button" class="btn btn--ghost" data-thumb-grab
+                      title="Pause the video above on the frame you want, then press this">
+                {{ icon('image') }} Use current video frame
+              </button>
+              <div class="field__hint">Pause the video above on the frame you want, then press this.
+                It goes up as the thumbnail when you save.</div>
+              <div class="hs-thumb__msg" data-thumb-msg hidden></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="field field--full {{ 'field--error' if form.poster_file.errors }}">
+            {{ form.poster_file.label }}
+            {{ form.poster_file(class="input", accept="image/png,image/jpeg,image/webp,image/gif", **{"data-thumb-input": ""}) }}
+            <div class="field__hint">JPG, PNG or WebP, ideally the same shape as the film (16:9). Under 8 MB.</div>
+            {% for e in form.poster_file.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+          </div>
+
+          <div class="field field--full {{ 'field--error' if form.poster_url.errors }}">
+            {{ form.poster_url.label }}
+            {{ form.poster_url(class="input") }}
+            {% for e in form.poster_url.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+          </div>
+
+          {% if editing and slide.poster_url %}
+          <div class="field field--full">
+            <label class="checkbox">{{ form.remove_poster() }} Remove current thumbnail</label>
+          </div>
+          {% endif %}
+
+          <div class="field {{ 'field--error' if form.sort_order.errors }}">
+            {{ form.sort_order.label }}
+            {{ form.sort_order(class="input") }}
+            <div class="field__hint">Lowest first. The leading slide is the one the website shows.</div>
+            {% for e in form.sort_order.errors %}<div class="field__error">{{ e }}</div>{% endfor %}
+          </div>
+        </div>
+
+        <div class="field" style="margin-bottom: 0;">
+          <label class="checkbox">{{ form.is_active() }} Active</label>
+          <div class="field__hint">
+            With no active slide the banner falls back to the film configured in
+            site settings, and shows only the collection slides if there is none.
+          </div>
+        </div>
+      </div>
+
+      <div class="card__foot">
+        <a class="btn btn--ghost" href="{{ url_for('hero_slides.index') }}">Cancel</a>
+        <div style="margin-left: auto;">
+          {{ form.submit(class="btn btn--primary") }}
+        </div>
+      </div>
+    </form>
+  </section>
+</div>
+<script>
+/* Banner films go straight from the browser to storage: Cloud Run refuses
+   request bodies over 32 MB, and this app's forms stop at 8 MB. The server
+   opens an upload session, the file is PUT to it, and the stored path goes
+   into the "video URL" field, so saving the form only sends text. */
+(function () {
+  var input = document.querySelector('[data-video-upload]');
+  if (!input || !window.XMLHttpRequest) return;
+  var form = input.form;
+  var pathField = form.querySelector('[name="video_url"]');
+  var submit = form.querySelector('[type="submit"]');
+  var csrf = (form.querySelector('[name="csrf_token"]') || {}).value;
+  var box = form.querySelector('[data-upload-status]');
+  var bar = form.querySelector('[data-upload-bar]');
+  var text = form.querySelector('[data-upload-text]');
+  var preview = form.querySelector('[data-upload-preview]');
+  var MAX = 200 * 1024 * 1024;
+  var xhr = null, previewUrl = null;
+
+  function mb(n) { return (n / 1048576).toFixed(1) + ' MB'; }
+  function show(msg, state, pct) {
+    box.hidden = false;
+    box.className = 'hs-upload' + (state ? ' is-' + state : '');
+    text.textContent = msg;
+    if (pct != null) bar.style.width = pct + '%';
+  }
+  function busy(on) { if (submit) submit.disabled = on; }
+
+  input.addEventListener('change', function () {
+    var file = input.files && input.files[0];
+    if (xhr) { xhr.abort(); xhr = null; }
+    if (!file) return;
+    var ext = (file.name.split('.').pop() || '').toLowerCase();
+    if (ext !== 'mp4' && ext !== 'webm') { input.value = ''; return show('Use an MP4 or WebM file.', 'error', 0); }
+    if (file.size > MAX) { input.value = ''; return show('That file is ' + mb(file.size) + '. The limit is 200 MB. Compress it first.', 'error', 0); }
+
+    busy(true);
+    show('Preparing upload…', null, 0);
+    fetch(input.getAttribute('data-video-upload'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+      body: JSON.stringify({ filename: file.name, size: file.size })
+    })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || 'Could not start the upload.'); return d; }); })
+      .then(function (info) {
+        xhr = new XMLHttpRequest();
+        xhr.open('PUT', info.upload_url);
+        if (info.local) xhr.setRequestHeader('X-CSRFToken', csrf);
+        xhr.upload.onprogress = function (e) {
+          if (e.lengthComputable) {
+            var pct = Math.round(e.loaded / e.total * 100);
+            show('Uploading ' + file.name + ' — ' + pct + '% of ' + mb(file.size), null, pct);
+          }
+        };
+        xhr.onload = function () {
+          xhr = null;
+          if (this.status >= 200 && this.status < 300) {
+            pathField.value = info.path;
+            input.value = '';          // the form must not re-send the file
+            busy(false);
+            var note = '';
+            var stale = form.querySelector('[name="remove_poster"]');
+            /* The seeded poster is a "SAMPLE REEL" card; left in place it covers the
+               new film until playback starts, so it looks as if nothing changed. */
+            if (stale && /showreel-sample/.test({{ (slide.poster_url if editing and slide.poster_url else '')|tojson }})) {
+              stale.checked = true;
+              note = ' The sample thumbnail will be removed — pick a frame or upload your own below.';
+            }
+            show('Uploaded ' + file.name + ' (' + mb(file.size) + '). Save the slide to publish it.' + note, 'done', 100);
+            if (previewUrl) URL.revokeObjectURL(previewUrl);
+            previewUrl = URL.createObjectURL(file);
+            preview.src = previewUrl; preview.hidden = false;
+          } else {
+            busy(false); input.value = '';
+            show('Upload failed (' + this.status + '). Try again.', 'error', 0);
+          }
+        };
+        xhr.onerror = function () { xhr = null; busy(false); input.value = ''; show('Upload failed — check the connection and try again.', 'error', 0); };
+        xhr.send(file);
+      })
+      .catch(function (err) { busy(false); input.value = ''; show(err.message, 'error', 0); });
+  });
+
+  window.addEventListener('beforeunload', function (e) { if (xhr) { e.preventDefault(); e.returnValue = ''; } });
+})();
+</script>
+<script>
+/* Thumbnail: preview a picked image, or grab the paused frame of the video
+   on this page into the upload field, so the slide never ships with a
+   placeholder card covering the film. */
+(function () {
+  var input = document.querySelector('[data-thumb-input]');
+  var grab = document.querySelector('[data-thumb-grab]');
+  if (!input || !grab) return;
+  var img = document.querySelector('[data-thumb-img]');
+  var empty = document.querySelector('[data-thumb-empty]');
+  var msg = document.querySelector('[data-thumb-msg]');
+  var remove = input.form.querySelector('[name="remove_poster"]');
+  var url = null;
+
+  function say(text, bad) {
+    msg.hidden = !text; msg.textContent = text || '';
+    msg.className = 'hs-thumb__msg' + (bad ? ' is-error' : ' is-done');
+  }
+  function showFile(file) {
+    if (url) URL.revokeObjectURL(url);
+    url = URL.createObjectURL(file);
+    img.src = url; img.hidden = false;
+    if (empty) empty.hidden = true;
+    if (remove) remove.checked = false;   // a new thumbnail wins over "remove"
+  }
+
+  input.addEventListener('change', function () {
+    var f = input.files && input.files[0];
+    if (f) { showFile(f); say(''); }
+  });
+
+  /* The freshly uploaded film (a local object URL, always readable) beats
+     the stored one. */
+  function source() {
+    var fresh = document.querySelector('[data-upload-preview]');
+    if (fresh && !fresh.hidden && fresh.currentSrc) return fresh;
+    var cur = document.querySelector('[data-current-video]');
+    return cur && cur.currentSrc ? cur : null;
+  }
+
+  function draw(v) {
+    var c = document.createElement('canvas');
+    c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+    return new Promise(function (ok, fail) {
+      try { c.toBlob(function (b) { b ? ok(b) : fail(new Error('empty')); }, 'image/jpeg', 0.88); }
+      catch (e) { fail(e); }          // SecurityError: storage did not allow reading pixels
+    });
+  }
+
+  /* A stored film on another host taints the canvas unless that host sends
+     CORS headers, so read it through a separate anonymous-CORS copy rather
+     than flipping crossorigin on the visible player (which would stop it
+     playing at all on a host without them). */
+  function viaCorsCopy(v) {
+    return new Promise(function (ok, fail) {
+      var copy = document.createElement('video');
+      copy.crossOrigin = 'anonymous'; copy.muted = true; copy.preload = 'auto';
+      copy.addEventListener('error', function () { fail(new Error('cors')); }, { once: true });
+      copy.addEventListener('loadeddata', function () {
+        copy.addEventListener('seeked', function () { draw(copy).then(ok, fail); }, { once: true });
+        copy.currentTime = Math.max(v.currentTime, 0.001);
+      }, { once: true });
+      copy.src = v.currentSrc;
+    });
+  }
+
+  grab.addEventListener('click', function () {
+    var v = source();
+    if (!v) return say('Pick or upload a video first, then pause it on the frame you want.', true);
+    if (v.readyState < 2 || !v.videoWidth) return say('The video is still loading — press play once, pause on a frame, then try again.', true);
+    if (!window.DataTransfer) return say('This browser cannot do this. Save a screenshot and upload it instead.', true);
+    v.pause();
+    grab.disabled = true; say('Capturing frame…');
+    draw(v)
+      .catch(function () { return viaCorsCopy(v); })
+      .then(function (blob) {
+        var file = new File([blob], 'thumbnail-' + Math.round(v.currentTime * 10) + '.jpg', { type: 'image/jpeg' });
+        var dt = new DataTransfer(); dt.items.add(file);
+        input.files = dt.files;
+        showFile(file);
+        say('Frame at ' + v.currentTime.toFixed(1) + 's set as the thumbnail. Save the slide to publish it.');
+      })
+      .catch(function () {
+        say('The stored video\'s host does not allow reading its frames. Pick the video file again above (it re-uploads), '
+          + 'pause on the frame and press this again — or upload an image instead.', true);
+      })
+      .then(function () { grab.disabled = false; });
+  });
+})();
+</script>
+{% endblock %}
