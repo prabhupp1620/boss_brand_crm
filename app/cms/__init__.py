@@ -9,6 +9,7 @@ import click
 def register_cms(app):
     from . import models  # noqa: F401 — register the mappers
     from .views import cms_bp
+    from . import branding  # noqa: F401 — adds /website/branding to cms_bp
 
     app.register_blueprint(cms_bp)
 

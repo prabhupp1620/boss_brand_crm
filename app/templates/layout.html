@@ -64,6 +64,7 @@
         {{ sub('', url_for('cms.listing', res=res), label, active=bp == 'cms' and (request.view_args or {}).get('res') == res) }}
         {% endfor %}
         {{ sub('', url_for('cms.listing', res='reviews', g='pending'), 'Reviews', cms_pending_reviews or None, active=bp == 'cms' and (request.view_args or {}).get('res') == 'reviews') }}
+        {{ sub('', url_for('cms.branding'), 'Logo & favicon', active=ep == 'cms.branding') }}
         {{ sub('', url_for('cms.history'), 'Change history', active=ep in ('cms.history', 'cms.history_entry')) }}
       {% endcall %}
 

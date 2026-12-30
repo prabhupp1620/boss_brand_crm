@@ -1,0 +1,98 @@
+{# Banner film size guidance + a live check of any <video data-res-check>.
+   The numbers come from the website: the banner frame is 5:4 (aspect 4/3.2,
+   object-fit: cover), 631×505 CSS px on a 1440px laptop = 1262×1010 device px
+   on a retina screen, 1071×858 on a phone. Keep in step with hero-carousel.tsx. #}
+{% from "partials/icons.html" import icon %}
+<section class="card hs-specs">
+  <div class="card__head"><div><h2>{{ icon('alert') }} Video size for the banner</h2>
+    <p>The banner frame on the website is <strong>5:4</strong> — landscape, nearly square. Other shapes are cropped to fit, never squashed.</p></div></div>
+  <div class="card__body">
+    <div class="hs-specs__grid">
+      <div class="hs-spec hs-spec--key"><span>Recommended</span><b>1280 × 1024 px</b><em>5:4 · sharp on retina laptops and phones</em></div>
+      <div class="hs-spec"><span>Minimum</span><b>1080 × 864 px</b><em>smaller looks soft on big screens</em></div>
+      <div class="hs-spec"><span>Format</span><b>MP4 (H.264)</b><em>25–30 fps · no sound needed, it plays muted</em></div>
+      <div class="hs-spec"><span>Length &amp; size</span><b>10–30 s · under 15 MB</b><em>it loads on every home page visit</em></div>
+    </div>
+    <ul class="hs-specs__notes">
+      <li><strong>A 16:9 film (e.g. 1920×1080) loses about 30% of its width</strong> — roughly 15% off each side — which makes it look zoomed in. Export it at 5:4 instead.</li>
+      <li>Keep logos and text inside the middle 80%: the frame has rounded corners, a label chip at the top left and play/sound buttons at the bottom right.</li>
+      <li>Bigger than 1600×1280 only makes the file heavier — it won't look sharper.</li>
+      <li>Thumbnail: same 5:4 shape, 1280×1024 JPG.</li>
+    </ul>
+    <details class="hs-specs__how">
+      <summary>Convert an existing 16:9 film to 5:4 (for your video editor)</summary>
+      <p>Centre-crop to 5:4, resize to 1280×1024, drop the audio and keep the first 30 seconds:</p>
+      <pre class="cms-pre">ffmpeg -i film.mp4 -vf "crop=ih*5/4:ih,scale=1280:1024" -c:v libx264 -crf 24 -preset slow -pix_fmt yuv420p -an -movflags +faststart -t 30 banner-1280x1024.mp4</pre>
+      <p>In Premiere / DaVinci / CapCut: set a custom sequence of 1280×1024, place the film and reframe it so the subject stays centred.</p>
+    </details>
+  </div>
+</section>
+
+<script>
+/* Fill every [data-res-out] with the resolution of the video it points at,
+   and what the website will do with it. Metadata only — no full download. */
+(function () {
+  if (window.__hsResCheck) return; window.__hsResCheck = true;
+  var FRAME = 5 / 4, NEED_W = 1262, NEED_H = 1010;
+  function ratioName(r) {
+    var known = [[16 / 9, '16:9'], [5 / 4, '5:4'], [4 / 3, '4:3'], [1, '1:1'], [9 / 16, '9:16 (vertical)'], [3 / 2, '3:2'], [21 / 9, '21:9'], [4 / 5, '4:5 (vertical)']];
+    for (var i = 0; i < known.length; i++) if (Math.abs(r - known[i][0]) / known[i][0] < 0.03) return known[i][1];
+    return r.toFixed(2) + ':1';
+  }
+  function verdict(w, h) {
+    var r = w / h, msgs = [], level = 'ok';
+    if (Math.abs(r - FRAME) / FRAME < 0.04) msgs.push('Right shape — fills the banner exactly.');
+    else if (r > FRAME) { msgs.push('Wider than the banner: about ' + Math.round((1 - FRAME / r) * 100) + '% of the width is cut off (' + Math.round((1 - FRAME / r) * 50) + '% each side).'); level = 'warn'; }
+    else { msgs.push('Taller than the banner: about ' + Math.round((1 - r / FRAME) * 100) + '% of the height is cut off (top and bottom).'); level = 'warn'; }
+    var scale = r >= FRAME ? NEED_H / h : NEED_W / w;
+    if (scale > 1.15) { msgs.push('Low resolution for the frame — it is enlarged ' + scale.toFixed(1) + '× on retina laptops, so it will look soft. Use at least 1280×1024.'); level = 'bad'; }
+    return { text: w + ' × ' + h + ' px · ' + ratioName(r), msgs: msgs, level: level };
+  }
+  function attach(v) {
+    var out = document.querySelector(v.getAttribute('data-res-check'));
+    if (!out) return;
+    function run() {
+      if (!v.videoWidth) return;
+      var res = verdict(v.videoWidth, v.videoHeight);
+      out.hidden = false;
+      out.className = 'hs-res is-' + res.level;
+      out.innerHTML = '';
+      var b = document.createElement('b'); b.textContent = res.text; out.appendChild(b);
+      res.msgs.forEach(function (m) { var s = document.createElement('span'); s.textContent = m; out.appendChild(s); });
+    }
+    v.addEventListener('loadedmetadata', run);
+    if (v.readyState >= 1) run();
+  }
+  /* Dashed 5:4 box over the player, everything outside it shaded: exactly
+     what the website's object-fit: cover throws away. */
+  function guide(v) {
+    var wrap = v.parentElement, box = null, tag = null;
+    function draw() {
+      var ew = v.clientWidth, eh = v.clientHeight, vw = v.videoWidth, vh = v.videoHeight;
+      if (!ew || !eh || !vw) return;
+      var r = vw / vh;
+      if (Math.abs(r - FRAME) / FRAME < 0.04) { if (box) { box.remove(); tag.remove(); box = tag = null; } return; }
+      var cw, ch, cx, cy;                       // the picture inside the player (object-fit: contain)
+      if (ew / eh > r) { ch = eh; cw = eh * r; cx = (ew - cw) / 2; cy = 0; } else { cw = ew; ch = ew / r; cx = 0; cy = (eh - ch) / 2; }
+      var kw, kh, kx, ky;                       // the 5:4 part the website keeps
+      if (r > FRAME) { kh = ch; kw = ch * FRAME; kx = cx + (cw - kw) / 2; ky = cy; } else { kw = cw; kh = cw / FRAME; kx = cx; ky = cy + (ch - kh) / 2; }
+      if (!box) {
+        box = document.createElement('div'); box.className = 'hs-crop__box';
+        tag = document.createElement('div'); tag.className = 'hs-crop__tag'; tag.textContent = 'Shaded = cut off on the website';
+        wrap.appendChild(box); wrap.appendChild(tag);
+      }
+      box.style.left = (v.offsetLeft + kx) + 'px'; box.style.top = (v.offsetTop + ky) + 'px';
+      box.style.width = kw + 'px'; box.style.height = kh + 'px';
+    }
+    v.addEventListener('loadedmetadata', draw);
+    if (window.ResizeObserver) new ResizeObserver(draw).observe(v); else window.addEventListener('resize', draw);
+    if (v.readyState >= 1) draw();
+  }
+  function init() {
+    document.querySelectorAll('video[data-res-check]').forEach(attach);
+    document.querySelectorAll('video[data-crop-guide]').forEach(guide);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  window.hsResAttach = attach;
+})();
+</script>

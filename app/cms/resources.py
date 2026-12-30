@@ -142,6 +142,10 @@ RESOURCES = {
             F("icon", "Icon", "icon", choices=ICONS),
             F("title", "Title", max=160),
             F("body", "Text", "textarea"),
+            F("image_url", "Background image", "image", full=True,
+              hint="Optional. Shown faded behind the text on the home page tiles (trust pillars, “Why most "
+                   "corporate brands fail”, “Your brand deserves better”). Landscape works best — about "
+                   "1200×600 px, JPG or WebP under 500 KB. Without one the tile shows its icon as a soft background."),
             SORT, ACTIVE,
         ],
         columns=[("section", "Section"), ("title", "Title"), ("body", "Text")],

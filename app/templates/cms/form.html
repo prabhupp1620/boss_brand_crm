@@ -20,7 +20,8 @@
   <div class="card__head"><div><h2>{{ heading | truncate(80) }}</h2>
     <p>Saved changes appear on the website within a minute.</p></div></div>
 
-  <form method="post" novalidate>
+  {# multipart: card background images upload with the form. #}
+  <form method="post" enctype="multipart/form-data" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ back }}">
     <div class="card__body">
@@ -63,6 +64,17 @@
               {% for val, lbl in choices(f) %}
               <label class="checkbox"><input type="checkbox" name="{{ f.name }}" value="{{ val }}" {{ 'checked' if val in (v or []) }}> {{ lbl }}</label>
               {% endfor %}
+            </div>
+          {% elif f.type == 'image' %}
+            <div class="cms-image">
+              <div class="cms-image__frame" data-img-frame>
+                {% if v %}<img src="{{ media_url(v) }}" alt="" data-img-prev>
+                {% else %}<img alt="" data-img-prev hidden><span class="cms-image__empty" data-img-empty>No image — the website shows the card's icon as a soft background</span>{% endif %}
+              </div>
+              <div class="cms-image__side">
+                <input class="input" type="file" id="f-{{ f.name }}" name="{{ f.name }}" accept="image/png,image/jpeg,image/webp" data-img-input>
+                {% if v %}<label class="checkbox"><input type="checkbox" name="{{ f.name }}__remove" data-img-remove> Remove this image</label>{% endif %}
+              </div>
             </div>
           {% elif f.type == 'int' %}
             <input class="input" type="number" id="f-{{ f.name }}" name="{{ f.name }}" value="{{ v }}" {% if f.min is not none %}min="{{ f.min }}"{% endif %} {% if f.max is not none %}max="{{ f.max }}"{% endif %}>
@@ -118,4 +130,20 @@
 </section>
 {% endif %}
 </div>
+<script>
+/* Card background: preview a picked image before it uploads. */
+document.querySelectorAll('[data-img-input]').forEach(function (input) {
+  var box = input.closest('.cms-image'), url = null;
+  input.addEventListener('change', function () {
+    var f = input.files && input.files[0];
+    if (!f) return;
+    if (url) URL.revokeObjectURL(url);
+    url = URL.createObjectURL(f);
+    var img = box.querySelector('[data-img-prev]'), empty = box.querySelector('[data-img-empty]'), rm = box.querySelector('[data-img-remove]');
+    img.src = url; img.hidden = false;
+    if (empty) empty.hidden = true;
+    if (rm) rm.checked = false;
+  });
+});
+</script>
 {% endblock %}

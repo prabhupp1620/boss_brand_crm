@@ -75,6 +75,10 @@ def create_app(config_class=Config):
         folder = os.path.join(app.config["UPLOAD_FOLDER"], subdir)
         return send_from_directory(folder, filename)
 
+    # Also a Jinja global: macros imported with {% from %} don't see context
+    # processor values, and the website-content card tables need it.
+    app.jinja_env.globals["media_url"] = media_url
+
     @app.context_processor
     def inject_globals():
         # media_url resolves stored image paths against the active storage

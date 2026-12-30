@@ -45,6 +45,9 @@ class ContentBlock(db.Model):
     icon = db.Column(db.String(60))
     title = db.Column(db.String(160))
     body = db.Column(db.Text)
+    # Optional tile background (sql: 2026_12_04_content_block_image). The
+    # website shows it faded behind the text; blank = icon/abstract backdrop.
+    image_url = db.Column(db.String(512))
     sort_order = db.Column(db.SmallInteger, nullable=False, default=0)
     is_active = db.Column(db.Boolean, nullable=False, default=True)
 

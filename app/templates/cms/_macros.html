@@ -44,7 +44,9 @@
     <tbody>
       {% for b in cards %}
       <tr style="{{ 'opacity: .6;' if not b.is_active }}">
-        <td style="width: 110px;" class="text-muted text-mono">{{ b.icon or '' }}</td>
+        <td style="width: 110px;" class="text-muted text-mono">
+          {% if b.image_url %}<img src="{{ media_url(b.image_url) }}" alt="" title="Has a background image" style="width: 64px; height: 32px; object-fit: cover; border-radius: 5px; display: block; margin-bottom: 3px;">{% endif %}
+          {{ b.icon or '' }}</td>
         <td><strong>{{ b.title or '—' }}</strong>{% if b.body %}<div class="text-muted" style="font-size: 12.5px; max-width: 560px;">{{ b.body | truncate(140) }}</div>{% endif %}</td>
         <td>{{ status(b) }}</td>
         <td class="cell-actions">{{ row_actions('blocks', b, back, can_delete, label=b.title or 'this card') }}</td>

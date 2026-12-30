@@ -397,6 +397,44 @@ class QuoteRequestLine(db.Model):
             self.line_units = sum(s.units for s in self.sizes)
 
 
+class QuoteDesign(db.Model):
+    """A garment designed on the website's /customization page.
+
+    Owned by the API (scripts/sql/2026_12_05_quote_designs.sql); the CRM only
+    reads it. Stored paths are relative and resolve through media_url().
+    `layout` holds one dict per logo/text layer: side, kind, x/y/w/h in the
+    designer's 1000-unit space, rotation, widthCm/heightCm, and fileIndex
+    (into `files`) or text/font/colour.
+    """
+
+    __tablename__ = "quote_designs"
+
+    id = db.Column(db.Integer, primary_key=True)
+    token = db.Column(db.String(32), unique=True, nullable=False)
+    quote_request_id = db.Column(db.Integer, db.ForeignKey("quote_requests.id"), index=True)
+    product_slug = db.Column(db.String(160))
+    product_name = db.Column(db.String(200))
+    garment = db.Column(db.String(40))
+    colour_name = db.Column(db.String(80))
+    colour_hex = db.Column(db.String(9))
+    custom_colour = db.Column(db.Boolean, nullable=False, default=False)
+    method_slug = db.Column(db.String(80))
+    front_url = db.Column(db.String(512), nullable=False)
+    back_url = db.Column(db.String(512))
+    layout = db.Column(db.JSON)
+    files = db.Column(db.JSON)
+    ip_address = db.Column(db.String(45))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    def layers(self, side):
+        return [layer for layer in (self.layout or []) if layer.get("side") == side]
+
+    def file_for(self, layer):
+        i = layer.get("fileIndex")
+        files = self.files or []
+        return files[i] if isinstance(i, int) and 0 <= i < len(files) else None
+
+
 class QuoteRequest(db.Model):
     """One row per /quote form submission — a lead in the sales pipeline."""
 

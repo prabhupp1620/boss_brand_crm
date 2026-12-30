@@ -214,6 +214,7 @@ API owns. The CRM adds only `cms_change_log`.
 | Website content → Pages & sections | Each page's headings, standfirsts, buttons and cards, listed in the order the page shows them, plus that page's FAQs |
 | FAQs, Sourcing models, Process steps, Industries, Solutions, Case studies, Policies, Menus | The repeating lists on the site. JSON columns are edited as plain text: one item per line, `Label \| /link`, or `## Heading` blocks for policies and menu columns |
 | Reviews | Publish / reject / mark spam reviews sent from the website |
+| Logo & favicon | Website logo (plus an optional version for dark backgrounds), whether the BOSSBRAND name shows beside it, and the browser-tab favicon. Blank = the built-in shield and icon. Admins and managers only |
 | Change history | Every edit with who, when and the before/after of each field. Deletes keep the full last version |
 
 How it behaves:

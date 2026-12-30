@@ -2,6 +2,7 @@ import secrets
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from flask_login import login_required
+from sqlalchemy.exc import SQLAlchemyError
 
 from ..extensions import db
 from ..forms import (
@@ -12,6 +13,7 @@ from ..forms import (
 from ..models import (
     BrandingMethod,
     Product,
+    QuoteDesign,
     QuoteRequest,
     QuoteRequestLine,
     QuoteRequestLineSize,
@@ -120,7 +122,16 @@ def index():
 def view(lead_id):
     """Read-only summary of everything captured for one lead."""
     lead = _get_lead(lead_id)
-    return render_template("leads/view.html", lead=lead)
+    # Guarded: quote_designs arrives with a migration, and a lead page must
+    # never 500 because a newer table isn't there yet.
+    try:
+        designs = db.session.scalars(
+            db.select(QuoteDesign).filter_by(quote_request_id=lead.id).order_by(QuoteDesign.id)
+        ).all()
+    except SQLAlchemyError:
+        db.session.rollback()
+        designs = []
+    return render_template("leads/view.html", lead=lead, designs=designs)
 
 
 @leads_bp.route("/new", methods=["GET", "POST"])

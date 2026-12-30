@@ -7,6 +7,7 @@ from ...calling import SETTINGS_ROLES, guard
 from ...extensions import db
 from ..forms import CONTENT_FLAGS, CONTENT_TEXT, SEO_KEYS, BusinessForm, ContentForm, ProfileForm, SeoForm
 from .. import settings_store as store
+from ...cms.branding import BRAND_KEYS
 
 settings_bp = Blueprint("settings", __name__, url_prefix="/settings")
 guard(settings_bp, SETTINGS_ROLES)
@@ -95,7 +96,7 @@ def index():
                     store.save_site_settings(values)
                     flash("Saved — the website picks this up on its next load.", "success")
                     return redirect(url_for("settings.index", tab=tab))
-            known = set(SEO_KEYS) | set(CONTENT_FLAGS) | set(CONTENT_TEXT)
+            known = set(SEO_KEYS) | set(CONTENT_FLAGS) | set(CONTENT_TEXT) | set(BRAND_KEYS)
             ctx["form"] = form
             ctx["other"] = {k: v for k, v in current.items() if k not in known} if tab == "content" else {}
 

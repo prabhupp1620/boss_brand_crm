@@ -11,11 +11,17 @@ from flask_login import current_user
 
 from ..extensions import db, login_manager
 from . import structured as st
+from .imagefile import read_image, store_image
 from .models import ChangeLog, ContentBlock, Faq, PageSection, Review
 from .resources import PAGE_EXTRAS, PAGES, RESOURCES, SECTION_TOKENS, hide_effect, layout_rank, page_of
 
 cms_bp = Blueprint("cms", __name__, url_prefix="/website")
 MANAGE_ROLES = ("admin", "manager")
+
+# "image" fields (tile backgrounds). Request bodies stop at 8 MB app-wide.
+IMAGE_MAX = 3 * 1024 * 1024
+IMAGE_TYPES = {"png", "jpg", "webp"}
+IMAGE_SUBDIR = "content"
 
 
 @cms_bp.before_request
@@ -83,6 +89,13 @@ def log(res, row, action, changes=None):
                              record_key=str(row.id), label=row_label(spec, row), action=action, changes=changes))
 
 
+def _store_uploads(values):
+    """Write checked uploads (see parse_form) to storage; swap in their paths."""
+    for k, v in list(values.items()):
+        if isinstance(v, tuple) and v and v[0] == "__upload__":
+            values[k] = store_image(v[1], v[2], v[3], IMAGE_SUBDIR)
+
+
 def form_values(spec, row):
     """Row → what the inputs show."""
     out = {}
@@ -116,7 +129,19 @@ def parse_form(spec, editing):
             continue
         nullable = cols[name].nullable
         try:
-            if t == "bool":
+            if t == "image":
+                # Upload wins, then "remove", else the stored value is left as
+                # it is. A new file is only checked here; it is written to
+                # storage by _store_uploads once the whole form is valid, so a
+                # typo elsewhere doesn't leave orphan files in the bucket.
+                fs = request.files.get(name)
+                if fs and fs.filename:
+                    values[name] = ("__upload__",) + read_image(fs, max_bytes=IMAGE_MAX, allowed=IMAGE_TYPES)
+                elif request.form.get(name + "__remove"):
+                    values[name] = None
+                elif not editing:
+                    values[name] = None
+            elif t == "bool":
                 raw[name] = values[name] = name in request.form
             elif t == "garments":
                 picked = request.form.getlist(name)
@@ -322,6 +347,7 @@ def create(res):
         values, errors, raw = parse_form(spec, editing=False)
         errors.update({k: v for k, v in _unique_errors(spec, values, None).items() if k not in errors})
         if not errors:
+            _store_uploads(values)
             row = spec["model"](**values)
             db.session.add(row)
             db.session.flush()
@@ -351,6 +377,7 @@ def edit(res, rid):
         values, errors, raw = parse_form(spec, editing=True)
         errors.update({k: v for k, v in _unique_errors(spec, values, row).items() if k not in errors})
         if not errors:
+            _store_uploads(values)
             before = snapshot(spec, row)
             if res == "reviews" and values.get("status") == "published" and not row.published_at:
                 row.published_at = datetime.now()
@@ -370,7 +397,8 @@ def edit(res, rid):
                 flash("Nothing changed.", "info")
             return redirect(_back(url_for("cms.listing", res=res)))
         flash("Fix the highlighted fields.", "error")
-        raw.update({f["name"]: form_values(spec, row)[f["name"]] for f in spec["fields"] if f["readonly_on_edit"]})
+        raw.update({f["name"]: form_values(spec, row)[f["name"]] for f in spec["fields"]
+                    if f["readonly_on_edit"] or f["type"] == "image"})
         return _render_form(res, spec, row, raw, errors)
     return _render_form(res, spec, row, form_values(spec, row), {})
 

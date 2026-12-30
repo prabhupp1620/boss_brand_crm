@@ -11,15 +11,17 @@
 {% endblock %}
 
 {% block content %}
-<section class="card">
+{% include "hero_slides/_video_specs.html" %}
+<section class="card" style="margin-top: 18px;">
   {% if slides %}
   <div class="card__body card__body--flush table-wrap">
     <table class="table">
       <thead>
         <tr>
-          <th>Poster</th>
+          <th>Thumbnail</th>
           <th>Headline</th>
           <th>Video</th>
+          <th>Resolution</th>
           <th>Links to</th>
           <th>Sort order</th>
           <th>Status</th>
@@ -31,7 +33,7 @@
         <tr>
           <td>
             {% if s.poster_url %}
-              <img src="{{ s.poster_url }}" alt="" style="width: 72px; height: 44px; object-fit: cover; border-radius: 6px; display: block;">
+              <img src="{{ media_url(s.poster_url) }}" alt="" style="width: 60px; height: 48px; object-fit: cover; border-radius: 6px; display: block;">
             {% else %}
               <span class="text-muted">—</span>
             {% endif %}
@@ -41,6 +43,10 @@
             {% if s.label %}<div class="text-muted" style="font-size: 12px;">{{ s.label }}</div>{% endif %}
           </td>
           <td class="text-muted text-mono" style="max-width: 240px; overflow-wrap: anywhere;">{{ s.video_url }}</td>
+          <td style="min-width: 220px;">
+            <video src="{{ media_url(s.video_url) }}" preload="metadata" muted hidden data-res-check="#res-{{ s.id }}"></video>
+            <div class="hs-res" id="res-{{ s.id }}"><span class="text-muted">Checking…</span></div>
+          </td>
           <td class="text-muted text-mono">{{ s.href or '—' }}</td>
           <td class="text-muted text-mono">{{ s.sort_order }}</td>
           <td>
