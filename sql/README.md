@@ -15,8 +15,8 @@ idempotent and safe to re-run. None of them alters or drops an existing table.
 | 6 | 27 new `page_sections` rows (page headers, FAQ headings, a few in-page headings), so the CRM can edit them | `boss_brand_apis/boss_brand_api/scripts/sql/2026_12_cms_page_sections.sql` | job, SQL piped in | ✅ applied 2026-12-26 |
 | 7 | Clear the seeded "SAMPLE REEL" placeholder thumbnail from banner films that are no longer the sample film | `sql/2026_12_03_clear_sample_thumbnail.sql` | job, SQL piped in | ✅ applied 2026-12-26 |
 | 8 | Logo & favicon: 4 `site_settings` keys (`brand_logo_url`, `brand_logo_dark_url`, `brand_logo_wordmark`, `brand_favicon_url`) | none — key/value rows, written by the CRM on first save | nothing to run | ✅ no DB change needed |
-| 9 | Tile background images: `content_blocks.image_url` (nullable VARCHAR 512) | `boss_brand_apis/boss_brand_api/scripts/sql/2026_12_04_content_block_image.sql` | job, SQL piped in — **before** deploying the API/CRM that read it | ⏳ pending |
-| 10 | Customer designs from /customization: new `quote_designs` table (mockups, logo files, layout; linked to the quote on submit) | `boss_brand_apis/boss_brand_api/scripts/sql/2026_12_05_quote_designs.sql` | job, SQL piped in — **before** deploying the API with `/designs` | ⏳ pending |
+| 9 | Tile background images: `content_blocks.image_url` (nullable VARCHAR 512) | `boss_brand_apis/boss_brand_api/scripts/sql/2026_12_04_content_block_image.sql` | job, SQL piped in — **before** deploying the API/CRM that read it | ✅ applied 2026-12-30 |
+| 10 | Customer designs from /customization: new `quote_designs` table (mockups, logo files, layout; linked to the quote on submit) | `boss_brand_apis/boss_brand_api/scripts/sql/2026_12_05_quote_designs.sql` | job, SQL piped in — **before** deploying the API with `/designs` | ✅ applied 2026-12-30 |
 
 Notes
 - Steps 4–5: the `.sql` files are the exact DDL the init commands create, kept
